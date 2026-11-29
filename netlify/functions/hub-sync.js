@@ -86,23 +86,37 @@ export const handler = async (event) => {
     // GET: File Download OR Scoped Central State Sync
     // --------------------------------------------------------
     if (event.httpMethod === 'GET') {
-      // 1. Authenticated binary file download (lecture notes / submissions)
+      // 1. Binary file download / preview (notes, submissions, payment receipts, rep photos, avatars)
       if (query.fileId) {
-        if (!callerUser) {
-          return jsonResponse(401, { success: false, error: 'Authentication required to download course files.' });
-        }
-        const canAccessFiles = isAdmin || callerUser.paymentStatus === 'APPROVED';
         const fileRecord = await getUploadedFile(query.fileId);
         if (!fileRecord) {
           return jsonResponse(404, { success: false, error: 'Requested document not found.' });
         }
-        // Students with unpaid status can only download files they personally uploaded (assignments), never locked course notes
-        const isOwnUpload = fileRecord.uploadedBy?.toLowerCase() === callerUser.email?.toLowerCase();
-        if (!canAccessFiles && !isOwnUpload) {
-          return jsonResponse(403, {
-            success: false,
-            error: 'Access denied: Complete and verify your ₦500 departmental dues to access lecture notes.',
-          });
+
+        if (!fileRecord.isPublic) {
+          if (!callerUser) {
+            return jsonResponse(401, { success: false, error: 'Authentication required to download course files.' });
+          }
+
+          const isOwnUpload = fileRecord.uploadedBy?.toLowerCase() === callerUser.email?.toLowerCase();
+          const bucket = fileRecord.bucketId || 'academic-materials';
+
+          if (bucket === 'payment-proofs' || bucket === 'assignment-attachments') {
+            if (!isAdmin && !isOwnUpload) {
+              return jsonResponse(403, {
+                success: false,
+                error: 'Access denied: You can only view your own uploaded proof or submission.',
+              });
+            }
+          } else {
+            const canAccessFiles = isAdmin || callerUser.paymentStatus === 'APPROVED';
+            if (!canAccessFiles && !isOwnUpload) {
+              return jsonResponse(403, {
+                success: false,
+                error: 'Access denied: Complete and verify your ₦500 departmental dues to access lecture notes.',
+              });
+            }
+          }
         }
 
         const safeName = String(fileRecord.fileName || 'document.pdf').replace(/["\r\n]/g, '');

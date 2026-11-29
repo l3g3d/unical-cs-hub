@@ -7,6 +7,7 @@ const AUTH_TOKEN_KEY = 'unical_hub_auth_token';
 export interface HubResponse<T = any> {
   success: boolean;
   data?: T;
+  record?: any;
   user?: any;
   token?: string;
   error?: string;
@@ -15,6 +16,12 @@ export interface HubResponse<T = any> {
   role?: string;
   mutated?: boolean;
   message?: string;
+  code?: string;
+  model?: string;
+  reply?: string;
+  configured?: boolean;
+  source?: string;
+  maskedKey?: string;
   executedTools?: any[];
   proposedAction?: any;
 }
@@ -54,6 +61,28 @@ export const ApiSync = {
       : 'https://unicalcshub.netlify.app/.netlify/functions/ai-assistant';
   },
 
+  getAuthorizedFileUrl(fileUrl?: string): string {
+    if (!fileUrl) return '';
+    const trimmed = fileUrl.trim();
+    if (!trimmed) return '';
+
+    const isHubFile = trimmed.includes('/.netlify/functions/hub-sync') && trimmed.includes('fileId=');
+    if (!isHubFile) return trimmed;
+
+    const baseEndpoint = this.getEndpoint();
+    let resolved = trimmed;
+    if (trimmed.startsWith('/.netlify/functions/hub-sync')) {
+      const qIdx = trimmed.indexOf('?');
+      resolved = qIdx >= 0 ? `${baseEndpoint}${trimmed.slice(qIdx)}` : baseEndpoint;
+    }
+
+    const token = this.getAuthToken();
+    if (token && !resolved.includes('token=')) {
+      resolved += (resolved.includes('?') ? '&' : '?') + `token=${encodeURIComponent(token)}`;
+    }
+    return resolved;
+  },
+
   getHeaders(customHeaders: Record<string, string> = {}): Record<string, string> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -68,7 +97,8 @@ export const ApiSync = {
 
   async fetchHubState(sinceVersion?: number): Promise<any | null> {
     try {
-      const url = new URL(this.getEndpoint(), window.location.origin);
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://unicalcshub.netlify.app';
+      const url = new URL(this.getEndpoint(), origin);
       if (sinceVersion && sinceVersion > 0) {
         url.searchParams.set('sinceVersion', String(sinceVersion));
       }
@@ -78,13 +108,17 @@ export const ApiSync = {
       });
       if (!res.ok) {
         if (res.status === 401) {
-          // Token expired or invalid
           console.warn('[ApiSync] Session expired or invalid.');
         }
         return null;
       }
       const json = await res.json();
-      return json?.data || null;
+      if (!json?.data) return null;
+      return {
+        ...json.data,
+        _authenticated: Boolean(json.authenticated),
+        _role: json.role || 'public',
+      };
     } catch (e) {
       console.warn('[ApiSync] Remote fetch notice:', e);
       return null;
@@ -142,13 +176,27 @@ export const ApiSync = {
     return this.pushUpdate('RESET_PASSWORD', data);
   },
 
+  async changePasswordRemotely(currentPassword: string, newPassword: string): Promise<HubResponse> {
+    return this.pushUpdate('CHANGE_PASSWORD', { currentPassword, newPassword });
+  },
+
+  async updateOwnProfileRemotely(updates: {
+    fullName?: string;
+    avatarUrl?: string;
+    avatarBase64?: string;
+    avatarFileName?: string;
+    mimeType?: string;
+  }): Promise<HubResponse> {
+    return this.pushUpdate('UPDATE_OWN_PROFILE', updates);
+  },
+
   async registerUserRemotely(user: any): Promise<boolean> {
     const res = await this.pushUpdate('REGISTER_USER', user);
     return res.success;
   },
 
   // ------------------------------------------------------------
-  // AI ASSISTANT ENDPOINT
+  // AI ASSISTANT ENDPOINT & SERVER SECRETS
   // ------------------------------------------------------------
   async callAiAssistant(payload: {
     message?: string;
@@ -176,17 +224,49 @@ export const ApiSync = {
     }
   },
 
-  async getAiAssistantStatus(): Promise<{ success: boolean; model?: string; reply?: string }> {
+  async getAiAssistantStatus(): Promise<HubResponse> {
     try {
       const res = await fetch(`${this.getAiEndpoint()}?action=STATUS`, {
         method: 'GET',
         headers: this.getHeaders(),
       });
-      if (!res.ok) return { success: false };
-      return await res.json();
+      const json = await res.json().catch(() => ({ success: false }));
+      return { success: res.ok && json?.success !== false, ...json };
     } catch {
       return { success: false };
     }
+  },
+
+  async saveAiKeyRemotely(apiKey: string): Promise<HubResponse> {
+    try {
+      const res = await fetch(this.getAiEndpoint(), {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ action: 'SAVE_AI_KEY', apiKey }),
+      });
+      const json = await res.json().catch(() => ({ success: res.ok }));
+      return { success: res.ok && json?.success !== false, ...json };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to save AI API key to server' };
+    }
+  },
+
+  async testAiConnection(): Promise<HubResponse> {
+    try {
+      const res = await fetch(this.getAiEndpoint(), {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ action: 'TEST_AI' }),
+      });
+      const json = await res.json().catch(() => ({ success: res.ok }));
+      return { success: res.ok && json?.success !== false, ...json };
+    } catch (e: any) {
+      return { success: false, error: e?.message || 'Failed to reach AI Assistant endpoint' };
+    }
+  },
+
+  async updateServerSecrets(secrets: { brevoApiKey?: string; geminiApiKey?: string }): Promise<HubResponse> {
+    return this.pushUpdate('UPDATE_SERVER_SECRETS', secrets);
   },
 
   // ------------------------------------------------------------
@@ -217,7 +297,7 @@ export const ApiSync = {
   },
 
   async updateVenueRemotely(courseCode: string, venueName: string, notice?: string): Promise<HubResponse> {
-    return this.pushUpdate('UPDATE_VENUE', { courseCode, venueName, notice });
+    return this.pushUpdate('UPDATE_VENUE', { courseCode, venueName, changeNotice: notice });
   },
 
   async createAssignmentRemotely(data: any): Promise<HubResponse> {
@@ -232,6 +312,14 @@ export const ApiSync = {
     return this.pushUpdate('DELETE_ASSIGNMENT', { id });
   },
 
+  async submitAssignmentRemotely(data: any): Promise<HubResponse> {
+    return this.pushUpdate('SUBMIT_ASSIGNMENT', data);
+  },
+
+  async gradeSubmissionRemotely(id: string, grade: number, feedback: string): Promise<HubResponse> {
+    return this.pushUpdate('GRADE_SUBMISSION', { id, grade, feedback });
+  },
+
   async publishAnnouncementRemotely(data: any): Promise<HubResponse> {
     return this.pushUpdate('PUBLISH_ANNOUNCEMENT', data);
   },
@@ -244,9 +332,8 @@ export const ApiSync = {
     return this.pushUpdate('UPDATE_COURSE_REP', data);
   },
 
-  async submitPaymentRemotely(payment: any): Promise<boolean> {
-    const res = await this.pushUpdate('SUBMIT_PAYMENT', payment);
-    return res.success;
+  async submitPaymentRemotely(payment: any): Promise<HubResponse> {
+    return this.pushUpdate('SUBMIT_PAYMENT', payment);
   },
 
   async updatePaymentStatusRemotely(data: {
@@ -279,7 +366,19 @@ export const ApiSync = {
     return res.success;
   },
 
-  async recordUserLogin(email: string): Promise<boolean> {
+  async submitComplaintRemotely(data: any): Promise<HubResponse> {
+    return this.pushUpdate('SUBMIT_COMPLAINT', data);
+  },
+
+  async replyComplaintRemotely(id: string, text: string): Promise<HubResponse> {
+    return this.pushUpdate('REPLY_COMPLAINT', { id, text });
+  },
+
+  async updateComplaintStatusRemotely(id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'): Promise<HubResponse> {
+    return this.pushUpdate('UPDATE_COMPLAINT_STATUS', { id, status });
+  },
+
+  async recordUserLogin(_email: string): Promise<boolean> {
     return true;
   },
 

@@ -6,6 +6,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getStore } from '@netlify/blobs';
+import {
+  getSupabaseServerConfig,
+  uploadFileToSupabaseStorage,
+  downloadFileFromSupabaseStorage,
+  deleteFileFromSupabaseStorage,
+} from './supabaseAdmin.js';
 
 export const ADMIN_EMAIL = 'divineinyang636@gmail.com';
 const STORE_NAME = 'unical_hub_global_db';
@@ -750,15 +756,14 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
   const otps = await readKey(store, 'private_otps', {});
   const otpRecord = otps[normEmail];
 
-  if (otpRecord) {
-    if (Date.now() > otpRecord.expiresAt) {
-      return { status: 400, error: 'The 6-digit verification code has expired. Please request a new one.' };
-    }
-    if (otpRecord.code !== String(otp || '').trim()) {
-      return { status: 400, error: 'Invalid verification code. Please check your email and try again.' };
-    }
-  } else if (!otp) {
-    return { status: 400, error: 'No active verification code found. Please request a new OTP.' };
+  if (!otpRecord) {
+    return { status: 400, error: 'No active verification session found on server. Please request a new OTP code.' };
+  }
+  if (Date.now() > otpRecord.expiresAt) {
+    return { status: 400, error: 'The 6-digit verification code has expired. Please request a new one.' };
+  }
+  if (otpRecord.code !== String(otp || '').trim()) {
+    return { status: 400, error: 'Invalid verification code. Please check your email and try again.' };
   }
 
   const resolvedFullName = (fullName || otpRecord?.meta?.fullName || 'Student').trim();
@@ -1029,6 +1034,7 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
 
   if (isAdmin) {
     const secrets = await getServerSecrets();
+    const supa = getSupabaseServerConfig();
     return {
       unchanged: false,
       version: meta.version,
@@ -1050,6 +1056,7 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
         geminiSource: secrets.geminiSource,
         brevoConfigured: Boolean(secrets.brevoApiKey),
         brevoSource: secrets.brevoSource,
+        supabaseConfigured: Boolean(supa.enabled),
       },
     };
   }
@@ -1073,7 +1080,9 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     submissions: submissions.filter(
       (s) => s.studentId === callerId || s.studentEmail?.trim().toLowerCase() === callerEmail
     ),
-    complaints: complaints.filter((c) => c.studentId === callerId),
+    complaints: complaints.filter(
+      (c) => c.studentId === callerId || c.studentEmail?.trim().toLowerCase() === callerEmail
+    ),
     auditLogs: [],
   };
 }
@@ -1136,7 +1145,15 @@ export function generateSimplePdfBase64({ courseCode, lectureNumber, topic, desc
   return Buffer.from(pdf, 'utf8').toString('base64');
 }
 
-export async function saveUploadedFile({ fileName, mimeType, base64Data, uploadedBy }) {
+export async function saveUploadedFile({
+  fileName,
+  mimeType,
+  base64Data,
+  uploadedBy,
+  bucketId = 'academic-materials',
+  ownerFolder = 'shared',
+  isPublic = false,
+}) {
   const filesStore = openBlobStore(FILE_STORE_NAME);
   let cleanB64 = String(base64Data || '');
   let detectedMime = mimeType || 'application/pdf';
@@ -1149,17 +1166,42 @@ export async function saveUploadedFile({ fileName, mimeType, base64Data, uploade
     }
   }
 
+  if (!cleanB64 || cleanB64.length < 4) {
+    return { error: 'Uploaded file appears empty or unreadable.' };
+  }
+
   const sizeBytes = Math.floor((cleanB64.length * 3) / 4);
   if (sizeBytes > 4.5 * 1024 * 1024) {
     return { error: 'File size exceeds 4.5 MB server upload limit.' };
   }
 
   const fileId = 'file-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
+  const safeFileName = String(fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]+/g, '_');
+  const storagePath = `${String(ownerFolder || 'shared').replace(/[^a-zA-Z0-9_-]+/g, '_')}/${fileId}_${safeFileName}`;
+
+  // Optional Supabase Storage upload when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are configured
+  let supabasePublicUrl = '';
+  const supaUpload = await uploadFileToSupabaseStorage({
+    bucketId,
+    objectPath: storagePath,
+    base64Data: cleanB64,
+    mimeType: detectedMime,
+  });
+  if (supaUpload.configured && supaUpload.error) {
+    return { error: `Storage upload failed: ${supaUpload.error}` };
+  }
+  if (supaUpload.configured && supaUpload.publicUrl) {
+    supabasePublicUrl = supaUpload.publicUrl;
+  }
+
   await writeKey(filesStore, fileId, {
     fileId,
     fileName: fileName || 'document.pdf',
     mimeType: detectedMime,
-    base64: cleanB64,
+    bucketId,
+    storagePath: supaUpload.configured ? supaUpload.path : storagePath,
+    isPublic: Boolean(isPublic || bucketId === 'profile-pictures' || bucketId === 'course-rep-pictures'),
+    base64: supaUpload.configured ? '' : cleanB64,
     sizeBytes,
     uploadedBy: uploadedBy || ADMIN_EMAIL,
     uploadedAt: new Date().toISOString(),
@@ -1172,14 +1214,45 @@ export async function saveUploadedFile({ fileName, mimeType, base64Data, uploade
   return {
     fileId,
     fileName: fileName || 'document.pdf',
+    mimeType: detectedMime,
+    bucketId,
+    storagePath: supaUpload.configured ? supaUpload.path : storagePath,
     fileSize,
-    fileUrl: `/.netlify/functions/hub-sync?fileId=${encodeURIComponent(fileId)}`,
+    fileUrl: supabasePublicUrl || `/.netlify/functions/hub-sync?fileId=${encodeURIComponent(fileId)}`,
   };
 }
 
 export async function getUploadedFile(fileId) {
   const filesStore = openBlobStore(FILE_STORE_NAME);
-  return readKey(filesStore, fileId, null);
+  const record = await readKey(filesStore, fileId, null);
+  if (!record) return null;
+  if (!record.base64 && record.bucketId && record.storagePath) {
+    const b64 = await downloadFileFromSupabaseStorage(record.bucketId, record.storagePath);
+    if (b64) {
+      return { ...record, base64: b64 };
+    }
+  }
+  return record;
+}
+
+export async function deleteUploadedFile(fileIdOrUrl) {
+  if (!fileIdOrUrl) return;
+  let fileId = String(fileIdOrUrl);
+  if (fileId.includes('fileId=')) {
+    fileId = decodeURIComponent(fileId.split('fileId=').pop().split('&')[0]);
+  }
+  if (!fileId.startsWith('file-')) return;
+
+  const filesStore = openBlobStore(FILE_STORE_NAME);
+  const record = await readKey(filesStore, fileId, null);
+  if (record?.bucketId && record?.storagePath) {
+    await deleteFileFromSupabaseStorage(record.bucketId, record.storagePath);
+  }
+  try {
+    await filesStore.delete(fileId);
+  } catch (err) {
+    console.warn(`[hubDb] File delete warning (${fileId}):`, err.message);
+  }
 }
 
 // ============================================================
@@ -1292,6 +1365,110 @@ export async function updateCourse({ code, title, creditUnits, lecturer, descrip
   return { success: true, record: updatedCourse, meta };
 }
 
+export async function getStudentDetailedDossier(query) {
+  const store = await ensureInitialized();
+  const q = String(query || '').trim().toLowerCase();
+  const [users, payments, submissions, complaints] = await Promise.all([
+    readKey(store, 'users', []),
+    readKey(store, 'payments', []),
+    readKey(store, 'submissions', []),
+    readKey(store, 'complaints', []),
+  ]);
+
+  const matched = users.filter((u) => {
+    if (!q) return u.role !== 'admin';
+    return (
+      u.fullName?.toLowerCase().includes(q) ||
+      u.email?.toLowerCase().includes(q) ||
+      u.matricNumber?.toLowerCase().includes(q) ||
+      u.id?.toLowerCase() === q
+    );
+  });
+
+  return matched.map((u) => {
+    const em = u.email?.trim().toLowerCase();
+    return {
+      id: u.id,
+      fullName: u.fullName,
+      matricNumber: u.matricNumber,
+      email: u.email,
+      role: u.role,
+      paymentStatus: u.paymentStatus,
+      isBanned: Boolean(u.isBanned),
+      banReason: u.banReason || null,
+      createdAt: u.createdAt,
+      lastLoginAt: u.lastLoginAt || null,
+      loginCount: u.loginCount || 0,
+      payments: payments.filter((p) => p.studentId === u.id || p.studentEmail?.toLowerCase() === em),
+      submissionsCount: submissions.filter((s) => s.studentId === u.id || s.studentEmail?.toLowerCase() === em).length,
+      complaintsCount: complaints.filter((c) => c.studentId === u.id || c.studentEmail?.toLowerCase() === em).length,
+    };
+  });
+}
+
+export async function listPendingPaymentsSummary() {
+  const store = await ensureInitialized();
+  const payments = await readKey(store, 'payments', []);
+  return payments
+    .filter((p) => p.status === 'PENDING')
+    .map((p) => ({
+      id: p.id,
+      studentName: p.studentName,
+      matricNumber: p.matricNumber,
+      studentEmail: p.studentEmail,
+      senderName: p.senderName,
+      bankName: p.bankName,
+      transactionReference: p.transactionReference,
+      amount: p.amount,
+      hasReceiptProof: Boolean(p.proofImageUrl || p.proofReceiptUrl),
+      createdAt: p.createdAt,
+    }));
+}
+
+export async function listAssignmentSubmissionsWithMissing({ assignmentId, courseCode } = {}) {
+  const store = await ensureInitialized();
+  const [users, assignments, submissions] = await Promise.all([
+    readKey(store, 'users', []),
+    readKey(store, 'assignments', []),
+    readKey(store, 'submissions', []),
+  ]);
+
+  const activeStudents = users.filter((u) => u.role !== 'admin' && !u.isBanned);
+  let targetAssignments = assignments;
+  if (assignmentId) {
+    targetAssignments = assignments.filter((a) => a.id === assignmentId);
+  } else if (courseCode) {
+    const norm = normalizeCourseCode(courseCode);
+    targetAssignments = assignments.filter((a) => normalizeCourseCode(a.courseCode) === norm);
+  }
+
+  return targetAssignments.map((assign) => {
+    const subs = submissions.filter((s) => s.assignmentId === assign.id);
+    const submittedStudentIds = new Set(subs.map((s) => s.studentId));
+    const submittedEmails = new Set(subs.map((s) => s.studentEmail?.toLowerCase()).filter(Boolean));
+
+    const notSubmittedStudents = activeStudents
+      .filter((st) => !submittedStudentIds.has(st.id) && !submittedEmails.has(st.email?.toLowerCase()))
+      .map((st) => ({
+        id: st.id,
+        fullName: st.fullName,
+        matricNumber: st.matricNumber,
+        email: st.email,
+      }));
+
+    return {
+      assignmentId: assign.id,
+      courseCode: assign.courseCode,
+      title: assign.title,
+      dueDate: assign.dueDate,
+      submittedCount: subs.length,
+      submissions: subs,
+      notSubmittedCount: notSubmittedStudents.length,
+      notSubmittedStudents,
+    };
+  });
+}
+
 // --- NOTES ---
 export async function uploadNoteRecord(input, adminUser) {
   const store = await ensureInitialized();
@@ -1301,7 +1478,7 @@ export async function uploadNoteRecord(input, adminUser) {
     return { success: false, error: `Unknown course code "${input.courseCode}". Valid courses: ${courses.map((c) => c.code).join(', ')}` };
   }
 
-  const topic = String(input.topic || '').trim();
+  const topic = String(input.topic || input.title || '').trim();
   if (!topic) {
     return { success: false, error: 'Note topic/title is required.' };
   }
@@ -1312,6 +1489,8 @@ export async function uploadNoteRecord(input, adminUser) {
   let fileUrl = input.fileUrl || '';
   let fileName = input.fileName || `${normCode}_Lecture${lectureNumber}_${topic.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`;
   let fileSize = input.fileSize || '1.2 MB';
+  let storagePath = '';
+  let newlyUploadedFileId = '';
 
   if (input.fileBase64) {
     const saved = await saveUploadedFile({
@@ -1319,15 +1498,25 @@ export async function uploadNoteRecord(input, adminUser) {
       mimeType: input.mimeType || 'application/pdf',
       base64Data: input.fileBase64,
       uploadedBy: adminUser?.email,
+      bucketId: 'academic-materials',
+      ownerFolder: normCode,
+      isPublic: false,
     });
     if (saved.error) return { success: false, error: saved.error };
     fileUrl = saved.fileUrl;
     fileName = saved.fileName;
     fileSize = saved.fileSize;
+    storagePath = saved.storagePath || '';
+    newlyUploadedFileId = saved.fileId;
   } else if (input.fileId) {
+    const existingFile = await getUploadedFile(input.fileId);
+    if (!existingFile) {
+      return { success: false, error: `Attached file "${input.fileId}" could not be verified in storage.` };
+    }
     fileUrl = `/.netlify/functions/hub-sync?fileId=${encodeURIComponent(input.fileId)}`;
+    fileName = existingFile.fileName || fileName;
+    storagePath = existingFile.storagePath || '';
   } else if (!fileUrl || fileUrl.includes('dummy.pdf')) {
-    // Generate a real valid downloadable PDF containing the lecture content instead of dummy.pdf
     const pdfB64 = generateSimplePdfBase64({
       courseCode: normCode,
       lectureNumber,
@@ -1339,31 +1528,49 @@ export async function uploadNoteRecord(input, adminUser) {
       mimeType: 'application/pdf',
       base64Data: pdfB64,
       uploadedBy: adminUser?.email,
+      bucketId: 'academic-materials',
+      ownerFolder: normCode,
+      isPublic: false,
     });
-    if (!saved.error) {
-      fileUrl = saved.fileUrl;
-      fileSize = saved.fileSize;
-    }
+    if (saved.error) return { success: false, error: saved.error };
+    fileUrl = saved.fileUrl;
+    fileSize = saved.fileSize;
+    storagePath = saved.storagePath || '';
+    newlyUploadedFileId = saved.fileId;
   }
 
+  const nowIso = new Date().toISOString();
   const notes = await readKey(store, 'notes', []);
   const newNote = {
     id: 'note-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex'),
     courseCode: normCode,
     lectureNumber,
     topic,
+    title: topic,
     description,
     fileUrl,
     fileName,
     fileSize,
-    uploadDate: new Date().toISOString(),
+    storagePath,
+    contentType: 'lecture_note',
+    status: 'published',
+    uploadDate: nowIso,
+    updatedAt: nowIso,
     uploadedBy: adminUser?.fullName || 'Course Rep Divine',
   };
 
-  await writeKey(store, 'notes', [newNote, ...notes]);
-  await appendAuditLog(store, adminUser?.fullName, 'UPLOAD_NOTE', `Uploaded ${normCode} Lecture ${lectureNumber}: "${topic}"`);
-  const meta = await bumpVersion(store);
-  return { success: true, record: newNote, meta };
+  try {
+    await writeKey(store, 'notes', [newNote, ...notes]);
+    await appendAuditLog(store, adminUser?.fullName, 'UPLOAD_NOTE', `Uploaded ${normCode} Lecture ${lectureNumber}: "${topic}"`);
+    const meta = await bumpVersion(store);
+    return { success: true, record: newNote, meta };
+  } catch (err) {
+    // Clean up orphaned storage file if DB save fails
+    if (newlyUploadedFileId) {
+      await deleteUploadedFile(newlyUploadedFileId);
+    }
+    return { success: false, error: err?.message || 'Failed to save lecture note metadata.' };
+  }
 }
 
 export async function updateNoteRecord(input, adminUser) {
@@ -1376,8 +1583,9 @@ export async function updateNoteRecord(input, adminUser) {
     ...notes[idx],
     ...(input.courseCode ? { courseCode: normalizeCourseCode(input.courseCode) } : {}),
     ...(input.lectureNumber !== undefined ? { lectureNumber: Number(input.lectureNumber) } : {}),
-    ...(input.topic ? { topic: String(input.topic).trim() } : {}),
+    ...(input.topic ? { topic: String(input.topic).trim(), title: String(input.topic).trim() } : {}),
     ...(input.description ? { description: String(input.description).trim() } : {}),
+    updatedAt: new Date().toISOString(),
   };
   notes[idx] = updated;
   await writeKey(store, 'notes', notes);
@@ -1394,6 +1602,7 @@ export async function deleteNoteRecord(id, adminUser) {
 
   const next = notes.filter((n) => n.id !== id);
   await writeKey(store, 'notes', next);
+  await deleteUploadedFile(existing.fileUrl);
   await appendAuditLog(store, adminUser?.fullName, 'DELETE_NOTE', `Deleted note ${existing.courseCode}: "${existing.topic}"`);
   const meta = await bumpVersion(store);
   return { success: true, deleted: existing, meta };
@@ -1696,18 +1905,53 @@ export async function deleteAnnouncementRecord(id, adminUser) {
 export async function updateCourseRepRecord(updates, adminUser) {
   const store = await ensureInitialized();
   const current = await readKey(store, 'courseRep', INITIAL_COURSE_REP);
+
+  let nextPhotoUrl = updates.photoUrl ? String(updates.photoUrl).trim() : undefined;
+  let newlyUploadedFileId = '';
+
+  if (updates.photoBase64 || (nextPhotoUrl && nextPhotoUrl.startsWith('data:'))) {
+    const saved = await saveUploadedFile({
+      fileName: updates.photoFileName || 'course_rep_photo.jpg',
+      mimeType: updates.mimeType || 'image/jpeg',
+      base64Data: updates.photoBase64 || nextPhotoUrl,
+      uploadedBy: adminUser?.email || ADMIN_EMAIL,
+      bucketId: 'course-rep-pictures',
+      ownerFolder: 'rep',
+      isPublic: true,
+    });
+    if (saved.error) {
+      return { success: false, error: `Course Rep photo upload failed: ${saved.error}` };
+    }
+    nextPhotoUrl = saved.fileUrl;
+    newlyUploadedFileId = saved.fileId;
+  } else if (updates.photoFileId) {
+    const existing = await getUploadedFile(updates.photoFileId);
+    if (!existing) {
+      return { success: false, error: 'Uploaded Course Representative photo was not found in storage.' };
+    }
+    nextPhotoUrl = `/.netlify/functions/hub-sync?fileId=${encodeURIComponent(updates.photoFileId)}`;
+  }
+
   const updated = {
     ...current,
     ...(updates.fullName ? { fullName: String(updates.fullName).trim() } : {}),
     ...(updates.phone ? { phone: String(updates.phone).trim() } : {}),
     ...(updates.email ? { email: String(updates.email).trim() } : {}),
-    ...(updates.photoUrl ? { photoUrl: String(updates.photoUrl).trim() } : {}),
+    ...(nextPhotoUrl ? { photoUrl: nextPhotoUrl } : {}),
     updatedAt: new Date().toISOString(),
   };
-  await writeKey(store, 'courseRep', updated);
-  await appendAuditLog(store, adminUser?.fullName, 'UPDATE_COURSE_REP', 'Updated official Course Representative profile.');
-  const meta = await bumpVersion(store);
-  return { success: true, record: updated, meta };
+
+  try {
+    await writeKey(store, 'courseRep', updated);
+    await appendAuditLog(store, adminUser?.fullName, 'UPDATE_COURSE_REP', 'Updated official Course Representative profile.');
+    const meta = await bumpVersion(store);
+    return { success: true, record: updated, meta };
+  } catch (err) {
+    if (newlyUploadedFileId) {
+      await deleteUploadedFile(newlyUploadedFileId);
+    }
+    return { success: false, error: err?.message || 'Failed to update Course Representative record.' };
+  }
 }
 
 // --- PAYMENTS, ACCESS, BAN/UNBAN, SUBMISSIONS, COMPLAINTS ---
@@ -1721,6 +1965,28 @@ export async function submitPaymentRecord(input, callerUser) {
     return { success: false, error: 'This transaction reference has already been submitted.' };
   }
 
+  let proofUrl = input.proofImageUrl || input.proofReceiptUrl || undefined;
+  let newlyUploadedFileId = '';
+  let storagePath = '';
+
+  if (input.proofImageBase64 || (proofUrl && String(proofUrl).startsWith('data:'))) {
+    const saved = await saveUploadedFile({
+      fileName: input.proofFileName || `payment_proof_${callerUser.id}.jpg`,
+      mimeType: input.proofMimeType || 'image/jpeg',
+      base64Data: input.proofImageBase64 || proofUrl,
+      uploadedBy: callerUser.email,
+      bucketId: 'payment-proofs',
+      ownerFolder: callerUser.id,
+      isPublic: false,
+    });
+    if (saved.error) {
+      return { success: false, error: `Receipt proof upload failed: ${saved.error}` };
+    }
+    proofUrl = saved.fileUrl;
+    storagePath = saved.storagePath || '';
+    newlyUploadedFileId = saved.fileId;
+  }
+
   const record = {
     id: 'pay-' + Date.now(),
     studentId: callerUser.id,
@@ -1731,23 +1997,31 @@ export async function submitPaymentRecord(input, callerUser) {
     senderName: String(input.senderName || callerUser.fullName).trim(),
     bankName: String(input.bankName || 'OPay').trim(),
     transactionReference: txRef,
-    proofImageUrl: input.proofImageUrl || undefined,
+    proofImageUrl: proofUrl,
+    storagePath: storagePath || undefined,
     status: 'PENDING',
     createdAt: new Date().toISOString(),
   };
 
-  await writeKey(store, 'payments', [record, ...payments]);
+  try {
+    await writeKey(store, 'payments', [record, ...payments]);
 
-  // Atomically update student's profile status to PENDING
-  const users = await readKey(store, 'users', []);
-  const nextUsers = users.map((u) =>
-    u.id === callerUser.id || u.email?.toLowerCase() === callerUser.email.toLowerCase()
-      ? { ...u, paymentStatus: 'PENDING' }
-      : u
-  );
-  await writeKey(store, 'users', nextUsers);
-  const meta = await bumpVersion(store);
-  return { success: true, record, meta };
+    // Atomically update student's profile status to PENDING
+    const users = await readKey(store, 'users', []);
+    const nextUsers = users.map((u) =>
+      u.id === callerUser.id || u.email?.toLowerCase() === callerUser.email.toLowerCase()
+        ? { ...u, paymentStatus: 'PENDING' }
+        : u
+    );
+    await writeKey(store, 'users', nextUsers);
+    const meta = await bumpVersion(store);
+    return { success: true, record, meta };
+  } catch (err) {
+    if (newlyUploadedFileId) {
+      await deleteUploadedFile(newlyUploadedFileId);
+    }
+    return { success: false, error: err?.message || 'Failed to save payment record.' };
+  }
 }
 
 export async function updatePaymentStatusRecord({ id, status, rejectionReason }, adminUser) {
@@ -1841,6 +2115,27 @@ export async function updateUserBanRecord({ studentId, isBanned, reason }, admin
 export async function updateOwnProfileRecord(updates, callerUser) {
   const store = await ensureInitialized();
   const users = await readKey(store, 'users', []);
+
+  let nextAvatarUrl = updates.avatarUrl;
+  let newlyUploadedFileId = '';
+
+  if (updates.avatarBase64 || (typeof nextAvatarUrl === 'string' && nextAvatarUrl.startsWith('data:'))) {
+    const saved = await saveUploadedFile({
+      fileName: updates.avatarFileName || `avatar_${callerUser.id}.jpg`,
+      mimeType: updates.mimeType || 'image/jpeg',
+      base64Data: updates.avatarBase64 || nextAvatarUrl,
+      uploadedBy: callerUser.email,
+      bucketId: 'profile-pictures',
+      ownerFolder: callerUser.id,
+      isPublic: true,
+    });
+    if (saved.error) {
+      return { success: false, error: `Profile picture upload failed: ${saved.error}` };
+    }
+    nextAvatarUrl = saved.fileUrl;
+    newlyUploadedFileId = saved.fileId;
+  }
+
   let updated = null;
   const nextUsers = users.map((u) => {
     if (u.id === callerUser.id || u.email?.toLowerCase() === callerUser.email.toLowerCase()) {
@@ -1848,16 +2143,24 @@ export async function updateOwnProfileRecord(updates, callerUser) {
       updated = {
         ...u,
         ...(updates.fullName ? { fullName: String(updates.fullName).trim() } : {}),
-        ...(updates.avatarUrl !== undefined ? { avatarUrl: updates.avatarUrl || undefined } : {}),
+        ...(nextAvatarUrl !== undefined ? { avatarUrl: nextAvatarUrl || undefined } : {}),
       };
       return updated;
     }
     return u;
   });
-  if (!updated) return { success: false, error: 'User profile not found.' };
-  await writeKey(store, 'users', nextUsers);
-  const meta = await bumpVersion(store);
-  return { success: true, record: updated, meta };
+  if (!updated) {
+    if (newlyUploadedFileId) await deleteUploadedFile(newlyUploadedFileId);
+    return { success: false, error: 'User profile not found.' };
+  }
+  try {
+    await writeKey(store, 'users', nextUsers);
+    const meta = await bumpVersion(store);
+    return { success: true, record: updated, meta };
+  } catch (err) {
+    if (newlyUploadedFileId) await deleteUploadedFile(newlyUploadedFileId);
+    return { success: false, error: err?.message || 'Failed to save profile update.' };
+  }
 }
 
 export async function submitAssignmentWorkRecord(input, callerUser) {
@@ -1871,6 +2174,8 @@ export async function submitAssignmentWorkRecord(input, callerUser) {
   let fileUrl = input.fileUrl || '';
   let fileName = input.fileName || 'submission.pdf';
   let fileSize = input.fileSize || '200 KB';
+  let storagePath = '';
+  let newlyUploadedFileId = '';
 
   if (input.fileBase64) {
     const saved = await saveUploadedFile({
@@ -1878,11 +2183,16 @@ export async function submitAssignmentWorkRecord(input, callerUser) {
       mimeType: input.mimeType || 'application/pdf',
       base64Data: input.fileBase64,
       uploadedBy: callerUser.email,
+      bucketId: 'assignment-attachments',
+      ownerFolder: callerUser.id,
+      isPublic: false,
     });
     if (saved.error) return { success: false, error: saved.error };
     fileUrl = saved.fileUrl;
     fileName = saved.fileName;
     fileSize = saved.fileSize;
+    storagePath = saved.storagePath || '';
+    newlyUploadedFileId = saved.fileId;
   }
 
   const submissions = await readKey(store, 'submissions', []);
@@ -1898,6 +2208,7 @@ export async function submitAssignmentWorkRecord(input, callerUser) {
     fileUrl,
     fileName,
     fileSize,
+    storagePath: storagePath || undefined,
     remarks: input.remarks ? String(input.remarks).trim() : undefined,
     submittedAt: new Date().toISOString(),
   };
@@ -1906,9 +2217,14 @@ export async function submitAssignmentWorkRecord(input, callerUser) {
   const filtered = submissions.filter(
     (s) => !(s.assignmentId === targetAssign.id && s.studentId === callerUser.id)
   );
-  await writeKey(store, 'submissions', [newSub, ...filtered]);
-  const meta = await bumpVersion(store);
-  return { success: true, record: newSub, meta };
+  try {
+    await writeKey(store, 'submissions', [newSub, ...filtered]);
+    const meta = await bumpVersion(store);
+    return { success: true, record: newSub, meta };
+  } catch (err) {
+    if (newlyUploadedFileId) await deleteUploadedFile(newlyUploadedFileId);
+    return { success: false, error: err?.message || 'Failed to save submission.' };
+  }
 }
 
 export async function gradeSubmissionRecord({ id, grade, feedback }, adminUser) {
@@ -1935,6 +2251,7 @@ export async function submitComplaintRecord(input, callerUser) {
   const newComp = {
     id: 'comp-' + Date.now(),
     studentId: callerUser.id,
+    studentEmail: callerUser.email,
     studentName: callerUser.fullName,
     matricNumber: callerUser.matricNumber,
     subject: String(input.subject || '').trim(),

@@ -3,26 +3,84 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-800 font-sans;
+    @apply bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden;
     -webkit-tap-highlight-color: transparent;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
-/* Custom Scrollbars */
+/* Safe area helpers for modern mobile viewports */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* iOS Translucent Glass Materials */
+.ios-glass-nav {
+  @apply bg-white/85 dark:bg-navy-950/85 backdrop-blur-xl border-slate-200/75 dark:border-navy-800/80;
+}
+
+.ios-surface {
+  @apply bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-navy-800 rounded-3xl shadow-card;
+}
+
+.ios-press {
+  @apply transition duration-200 active:scale-[0.98];
+}
+
+/* Touch friendly 44px minimum interactive height helper */
+.tap-target {
+  min-height: 44px;
+}
+
+/* Custom subtle Apple-style scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(148, 163, 184, 0.45);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(100, 116, 139, 0.7);
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth lightweight entry animation */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeSlideIn 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 /* Pulsing microphone animation for AI voice input */
@@ -33,7 +91,7 @@
   }
   70% {
     transform: scale(1.05);
-    box-shadow: 0 0 0 14px rgba(239, 68, 68, 0);
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0);
   }
   100% {
     transform: scale(0.95);
@@ -45,10 +103,14 @@
   animation: pulse-ring 1.5s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
 
-/* Card glassmorphism subtle accent */
-.card-glass {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(8px);
+/* Respect accessibility reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Suppress Netlify Drawer & Powered by Netlify badges */

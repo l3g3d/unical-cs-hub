@@ -3,16 +3,15 @@ import { AiProposedAction } from '../types';
 import { ApiSync } from './apiSync';
 
 export function getGeminiApiKey(): string {
-  if (typeof window !== 'undefined') {
-    const custom = localStorage.getItem('unical_hub_gemini_key');
-    if (custom && custom.trim()) return custom.trim();
-  }
-  return import.meta.env.VITE_GEMINI_API_KEY || '';
+  // Never bundle or inline Gemini API keys via client-side VITE_* environment variables.
+  // AI requests route exclusively through the authenticated Netlify server-side function.
+  return '';
 }
 
-export function saveGeminiApiKey(key: string): void {
+export function saveGeminiApiKey(_key: string): void {
+  // Handled strictly server-side via Admin -> Save Key to Server (ApiSync.saveAiKeyRemotely).
   if (typeof window !== 'undefined') {
-    localStorage.setItem('unical_hub_gemini_key', key.trim());
+    localStorage.removeItem('unical_hub_gemini_key');
   }
 }
 
@@ -431,6 +430,22 @@ export async function askGeminiAssistant(
     }
     if (res && !res.success && res.error) {
       console.warn('[Gemini Assistant] Backend returned error:', res.error);
+      const isNetworkIssue =
+        res.error.includes('Failed to communicate') ||
+        res.error.includes('Failed to fetch') ||
+        res.error.includes('Network error');
+      if (!isNetworkIssue) {
+        return {
+          message: `⚠️ Server AI Error: ${res.error}${
+            res.code === 'AI_CONFIG_MISSING'
+              ? '\n\nPlease configure GEMINI_API_KEY in Netlify Environment Variables or save your key in Admin Dashboard → Email & OTP Dispatcher → Google Gemini AI Assistant Engine.'
+              : ''
+          }`,
+          action: null,
+          executedTools: [],
+          mutated: false,
+        };
+      }
     }
   } catch (error) {
     console.warn('[Gemini Assistant] Network call failed, falling back to local extractor:', error);

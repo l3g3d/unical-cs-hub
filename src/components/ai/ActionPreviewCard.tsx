@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { AiProposedAction } from '../../types';
-import { Check, X, Calendar, MapPin, FileEdit, Bell, Loader2, BookOpen, Award, Trash2, AlertTriangle } from 'lucide-react';
+import {
+  Check,
+  X,
+  Calendar,
+  MapPin,
+  FileEdit,
+  Bell,
+  Loader2,
+  BookOpen,
+  Award,
+  Trash2,
+  AlertTriangle,
+} from 'lucide-react';
 
 interface Props {
   action: AiProposedAction;
@@ -14,24 +26,24 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
 
   const getActionIcon = () => {
     if (isDestructive) {
-      return <Trash2 className="w-4 h-4 text-rose-600" />;
+      return <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />;
     }
     switch (action.type) {
       case 'ADD_TIMETABLE_CLASS':
       case 'EDIT_TIMETABLE_CLASS':
-        return <Calendar className="w-4 h-4 text-royal-600" />;
+        return <Calendar className="w-4 h-4 text-royal-600 dark:text-royal-400" />;
       case 'CHANGE_VENUE':
-        return <MapPin className="w-4 h-4 text-emerald-600" />;
+        return <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case 'CREATE_ASSIGNMENT':
-        return <FileEdit className="w-4 h-4 text-purple-600" />;
+        return <FileEdit className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
       case 'UPLOAD_NOTE':
-        return <BookOpen className="w-4 h-4 text-royal-600" />;
+        return <BookOpen className="w-4 h-4 text-royal-600 dark:text-royal-400" />;
       case 'UPDATE_COURSE_REP':
-        return <Award className="w-4 h-4 text-amber-600" />;
+        return <Award className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case 'PUBLISH_ANNOUNCEMENT':
       case 'CREATE_EVENT':
       default:
-        return <Bell className="w-4 h-4 text-amber-600" />;
+        return <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
     }
   };
 
@@ -46,40 +58,40 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
 
   return (
     <div
-      className={`border rounded-xl p-4 my-2 text-left shadow-sm ${
+      className={`border rounded-[20px] p-4 my-2 text-left shadow-sm ${
         isDestructive
-          ? 'bg-rose-50/60 border-rose-300'
-          : 'bg-slate-50 border-royal-200'
+          ? 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/60'
+          : 'bg-slate-50/90 dark:bg-slate-800/70 border-royal-200/80 dark:border-white/10'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-200">
+      <div className="flex items-center justify-between gap-2 mb-2.5 pb-2 border-b border-slate-200/80 dark:border-white/10">
         <div className="flex items-center gap-2">
           <div
-            className={`p-1.5 rounded-lg border shadow-xs ${
+            className={`p-1.5 rounded-xl border ${
               isDestructive
-                ? 'bg-rose-100 border-rose-200 text-rose-700'
-                : 'bg-white border-slate-200'
+                ? 'bg-rose-100 dark:bg-rose-950 border-rose-200 dark:border-rose-800/60'
+                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10'
             }`}
           >
             {getActionIcon()}
           </div>
           <span
-            className={`text-xs font-bold uppercase tracking-wider ${
-              isDestructive ? 'text-rose-900' : 'text-navy-900'
+            className={`text-[11px] font-bold uppercase tracking-wider ${
+              isDestructive ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-white'
             }`}
           >
             {action.type.replace(/_/g, ' ')}
           </span>
         </div>
         <span
-          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
             action.status === 'EXECUTED'
-              ? 'bg-emerald-100 text-emerald-800'
+              ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
               : action.status === 'CANCELLED'
-              ? 'bg-slate-100 text-slate-800'
+              ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
               : isDestructive
-              ? 'bg-rose-100 text-rose-800 font-bold'
-              : 'bg-amber-100 text-amber-800'
+              ? 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300'
+              : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300'
           }`}
         >
           {action.status === 'PENDING' && isDestructive ? 'CONFIRMATION NEEDED' : action.status}
@@ -87,22 +99,23 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
       </div>
 
       {isDestructive && action.status === 'PENDING' && (
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-rose-800 bg-rose-100/70 border border-rose-200 rounded-lg px-2.5 py-1.5 mb-2.5">
-          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-          <span>Destructive Action: This item will be permanently removed for all students.</span>
+        <div className="flex items-center gap-2 text-[11px] font-medium text-rose-800 dark:text-rose-200 bg-rose-100/80 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/50 rounded-xl px-3 py-2 mb-2.5">
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+          <span>Permanent Action: This record will be deleted for all students.</span>
         </div>
       )}
 
-      <p className="text-xs sm:text-sm font-semibold text-slate-800 mb-3">
+      <p className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mb-3">
         {action.summary}
       </p>
 
-      {/* Structured details display */}
-      <div className="bg-white rounded-lg p-2.5 mb-3 border border-slate-200 text-xs space-y-1">
+      <div className="bg-white dark:bg-slate-900/90 rounded-2xl p-3 mb-3 border border-slate-200/80 dark:border-white/10 text-xs space-y-1.5">
         {Object.entries(action.details).map(([key, val]) => (
-          <div key={key} className="flex justify-between items-center py-0.5">
-            <span className="text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}:</span>
-            <span className="font-medium text-slate-900 truncate max-w-[200px]">
+          <div key={key} className="flex justify-between items-center gap-3 py-0.5">
+            <span className="text-slate-500 dark:text-slate-400 capitalize">
+              {key.replace(/([A-Z])/g, ' $1')}:
+            </span>
+            <span className="font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[200px]">
               {typeof val === 'object' ? JSON.stringify(val) : String(val)}
             </span>
           </div>
@@ -114,7 +127,7 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
           <button
             onClick={handleConfirm}
             disabled={isExecuting}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 text-white font-medium py-1.5 px-3 rounded-lg text-xs transition shadow-xs disabled:opacity-50 ${
+            className={`flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 text-white font-semibold py-2 px-3 rounded-xl text-xs transition shadow-xs disabled:opacity-50 ios-press ${
               isDestructive
                 ? 'bg-rose-600 hover:bg-rose-700'
                 : 'bg-royal-600 hover:bg-royal-500'
@@ -127,12 +140,12 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
             ) : (
               <Check className="w-3.5 h-3.5" />
             )}
-            <span>{isDestructive ? 'Confirm Permanent Deletion' : 'Confirm & Execute'}</span>
+            <span>{isDestructive ? 'Confirm Deletion' : 'Confirm & Execute'}</span>
           </button>
           <button
             onClick={() => onCancel(action)}
             disabled={isExecuting}
-            className="inline-flex items-center justify-center gap-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-1.5 px-3 rounded-lg text-xs transition disabled:opacity-50"
+            className="min-h-[40px] inline-flex items-center justify-center gap-1 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 font-semibold py-2 px-3.5 rounded-xl text-xs transition disabled:opacity-50 ios-press"
           >
             <X className="w-3.5 h-3.5" />
             <span>Cancel</span>
@@ -141,14 +154,14 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
       )}
 
       {action.status === 'EXECUTED' && (
-        <div className="text-[11px] text-emerald-700 font-medium flex items-center gap-1 mt-1">
+        <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1.5 mt-1">
           <Check className="w-3.5 h-3.5" />
-          <span>Executed successfully and updated in departmental database.</span>
+          <span>Confirmed and persisted to central database.</span>
         </div>
       )}
 
       {action.status === 'CANCELLED' && (
-        <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1 mt-1">
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium flex items-center gap-1.5 mt-1">
           <X className="w-3.5 h-3.5" />
           <span>Action was cancelled.</span>
         </div>

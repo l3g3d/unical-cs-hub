@@ -32,11 +32,16 @@ export interface CourseNote {
   courseCode: string;
   lectureNumber: number;
   topic: string;
+  title?: string;
   description: string;
   fileUrl: string;
   fileName: string;
   fileSize: string;
+  storagePath?: string;
+  contentType?: string;
+  status?: string;
   uploadDate: string;
+  updatedAt?: string;
   uploadedBy?: string;
 }
 

@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { CourseNote } from '../types';
 import { PdfViewerModal } from '../components/common/PdfViewerModal';
+import { ApiSync } from '../lib/apiSync';
+import { PageHeroBanner } from '../components/ui/IosPrimitives';
 import {
   BookOpen,
   Lock,
   Download,
   Eye,
-  FileText,
   Calendar,
   CreditCard,
   Search,
   CheckCircle2,
-  ChevronRight,
   ShieldAlert,
 } from 'lucide-react';
 
@@ -36,7 +36,12 @@ export const CourseNotesPage: React.FC<Props> = ({
   const [activePdfNote, setActivePdfNote] = useState<CourseNote | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
 
-  // Security check: Only approved students or admins can access lecture files
+  useEffect(() => {
+    if (initialCourseCode) {
+      setSelectedCourse(initialCourseCode);
+    }
+  }, [initialCourseCode]);
+
   const canAccess = user?.role === 'admin' || user?.paymentStatus === 'APPROVED';
 
   const currentCourse = courses.find((c) => c.code === selectedCourse) || courses[0];
@@ -58,43 +63,34 @@ export const CourseNotesPage: React.FC<Props> = ({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-navy-900 via-navy-850 to-royal-950 text-white rounded-2xl p-6 sm:p-8 shadow-card border border-navy-800">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-royal-500/20 text-royal-300 text-xs font-semibold mb-2 border border-royal-400/30">
-              <BookOpen className="w-3.5 h-3.5" />
-              Departmental Course Repository
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              100 Level Lecture Notes & Materials
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1">
-              Curated lecture documents, practical manuals and supplementary materials for the 7 courses
-            </p>
-          </div>
+      <PageHeroBanner
+        badge={
+          <>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Departmental Course Repository</span>
+          </>
+        }
+        title="100 Level Lecture Notes & Materials"
+        subtitle="Curated lecture PDFs, practical manuals, and central study materials for your 7 courses."
+        rightSlot={
+          canAccess ? (
+            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-xs font-semibold">
+              <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+              <span>Full Access Unlocked</span>
+            </span>
+          ) : (
+            <button
+              onClick={onNavigateToPayment}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-bold text-xs transition shadow-sm ios-press"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Unlock for ₦500</span>
+            </button>
+          )
+        }
+      />
 
-          <div className="flex items-center gap-2">
-            {canAccess ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span>Full Access Unlocked</span>
-              </span>
-            ) : (
-              <button
-                onClick={onNavigateToPayment}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-navy-950 font-bold text-xs transition shadow-sm"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Unlock for ₦500</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Course Selector Tabs */}
-      <div className="bg-white rounded-2xl p-2 border border-slate-200 shadow-sm overflow-x-auto scrollbar-none flex gap-1.5">
+      <div className="ios-surface p-2 overflow-x-auto scrollbar-none flex gap-1.5">
         {courses.map((c) => {
           const isSelected = c.code === selectedCourse;
           const count = notes.filter((n) => n.courseCode === c.code).length;
@@ -102,16 +98,18 @@ export const CourseNotesPage: React.FC<Props> = ({
             <button
               key={c.code}
               onClick={() => setSelectedCourse(c.code)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
+              className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition ios-press ${
                 isSelected
                   ? 'bg-royal-600 text-white shadow-sm'
-                  : 'text-slate-700 hover:bg-slate-100'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <span>{c.code}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  isSelected ? 'bg-royal-700 text-white' : 'bg-slate-200 text-slate-600'
+                className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
+                  isSelected
+                    ? 'bg-white/20 text-white'
+                    : 'bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 {count}
@@ -121,56 +119,56 @@ export const CourseNotesPage: React.FC<Props> = ({
         })}
       </div>
 
-      {/* Selected Course Overview Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="ios-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-bold text-royal-600 bg-royal-50 px-2 py-0.5 rounded border border-royal-200">
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="text-[11px] font-bold text-royal-700 dark:text-royal-300 bg-royal-50 dark:bg-royal-950/60 px-2.5 py-0.5 rounded-lg border border-royal-200/70 dark:border-royal-800/60">
               {currentCourse.code}
             </span>
             <span className="text-xs text-slate-400">•</span>
-            <span className="text-xs text-slate-500 font-medium">{currentCourse.creditUnits} Credit Units</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+              {currentCourse.creditUnits} Credit Units
+            </span>
           </div>
-          <h2 className="text-xl font-bold text-navy-950">{currentCourse.title}</h2>
-          <p className="text-xs text-slate-600 mt-1 max-w-2xl">{currentCourse.description}</p>
-          <div className="text-xs text-slate-500 mt-2">
-            Lecturer in Charge: <strong className="text-slate-800">{currentCourse.lecturer}</strong>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            {currentCourse.title}
+          </h2>
+          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
+            {currentCourse.description}
+          </p>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+            Lecturer in Charge: <strong className="text-slate-800 dark:text-slate-200">{currentCourse.lecturer}</strong>
           </div>
         </div>
 
-        {/* Search Notes Filter */}
         <div className="w-full md:w-72 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${currentCourse.code} notes...`}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
+            placeholder={`Search ${currentCourse.code} notes…`}
+            className="w-full min-h-[44px] bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl pl-10 pr-3.5 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
           />
         </div>
       </div>
 
-      {/* Payment Lock Alert if Not Approved */}
       {!canAccess && (
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-6 text-amber-950 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="bg-amber-50/95 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-800/60 rounded-[24px] p-5 sm:p-6 text-amber-950 dark:text-amber-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-md">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
               <ShieldAlert className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-sm sm:text-base text-amber-950">
-                Notes Download & Reading Protected
-              </h3>
-              <p className="text-xs text-amber-900 mt-1 max-w-xl leading-relaxed">
-                Lecture notes are locked until your ₦500 departmental dues payment is verified by the Course Rep. 
-                Transfer ₦500 to OPay (Divine Christopher Inyang: 08139651907) and submit your transaction reference.
+              <h3 className="font-bold text-sm sm:text-base">Notes Download & Reading Protected</h3>
+              <p className="text-xs opacity-90 mt-1 max-w-xl leading-relaxed">
+                Lecture notes unlock once your ₦500 departmental dues payment is verified by the Course Rep. Transfer ₦500 to OPay (Divine Christopher Inyang: 08139651907) and submit your receipt.
               </p>
             </div>
           </div>
           <button
             onClick={onNavigateToPayment}
-            className="w-full sm:w-auto px-5 py-3 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5 ios-press"
           >
             <CreditCard className="w-4 h-4" />
             <span>Submit Payment (₦500)</span>
@@ -178,81 +176,77 @@ export const CourseNotesPage: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Lecture Notes List */}
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {courseNotes.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-slate-200 shadow-sm">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <div className="ios-surface p-12 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
               <BookOpen className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-bold text-slate-800">No lecture notes uploaded yet</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              The course representative will upload lectures as classes proceed throughout the semester.
+            <h3 className="text-sm font-bold text-slate-800 dark:text-white">No lecture notes uploaded yet</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              The Course Representative will publish lecture notes here as classes progress.
             </p>
           </div>
         ) : (
           courseNotes.map((note) => (
             <div
               key={note.id}
-              className={`bg-white rounded-2xl p-5 border transition flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm ${
-                canAccess ? 'border-slate-200 hover:border-royal-300' : 'border-slate-200 opacity-90'
-              }`}
+              className="ios-surface p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-royal-400/50 transition"
             >
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-royal-50 border border-royal-100 flex flex-col items-center justify-center text-royal-700 flex-shrink-0">
-                  <span className="text-[10px] uppercase font-bold text-royal-500">Lec</span>
+                <div className="w-12 h-12 rounded-2xl bg-royal-50 dark:bg-royal-950/70 border border-royal-100 dark:border-royal-800/60 flex flex-col items-center justify-center text-royal-700 dark:text-royal-300 flex-shrink-0">
+                  <span className="text-[10px] uppercase font-bold text-royal-500 dark:text-royal-400">Lec</span>
                   <span className="text-lg font-black leading-none">{note.lectureNumber}</span>
                 </div>
 
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-bold text-royal-700">{note.courseCode}</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="text-xs font-bold text-royal-700 dark:text-royal-400">{note.courseCode}</span>
                     <span className="text-xs text-slate-400">•</span>
-                    <span className="text-xs text-slate-500 flex items-center gap-1">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
                       {new Date(note.uploadDate).toLocaleDateString()}
                     </span>
                     <span className="text-xs text-slate-400">•</span>
-                    <span className="text-[11px] font-mono text-slate-500">{note.fileSize}</span>
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{note.fileSize}</span>
                   </div>
 
-                  <h3 className="text-sm sm:text-base font-bold text-navy-950 mb-1">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1">
                     {note.topic}
                   </h3>
-                  <p className="text-xs text-slate-600 line-clamp-2 max-w-2xl leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 max-w-2xl leading-relaxed">
                     {note.description}
                   </p>
                 </div>
               </div>
 
-              {/* Action Buttons */}
               <div className="flex items-center gap-2 self-end md:self-center flex-shrink-0 pt-2 md:pt-0">
                 {canAccess ? (
                   <>
                     <button
                       onClick={() => handleOpenPdf(note)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-royal-50 hover:text-royal-600 text-slate-700 font-semibold text-xs transition"
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 hover:text-royal-600 dark:hover:text-royal-300 text-slate-700 dark:text-slate-200 font-semibold text-xs transition ios-press"
                     >
                       <Eye className="w-4 h-4" />
-                      <span>Read Online</span>
+                      <span>Read</span>
                     </button>
                     <a
-                      href={note.fileUrl}
+                      href={ApiSync.getAuthorizedFileUrl(note.fileUrl)}
                       download={note.fileName}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs transition shadow-sm"
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs transition shadow-sm ios-press"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Download PDF</span>
+                      <span>Download</span>
                     </a>
                   </>
                 ) : (
                   <button
                     onClick={() => handleOpenPdf(note)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-amber-100 text-amber-800 font-semibold text-xs transition"
+                    className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold text-xs transition ios-press"
                   >
-                    <Lock className="w-4 h-4 text-amber-600" />
+                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>Locked (₦500)</span>
                   </button>
                 )}
@@ -262,7 +256,6 @@ export const CourseNotesPage: React.FC<Props> = ({
         )}
       </div>
 
-      {/* In-browser PDF Reader Dialog */}
       <PdfViewerModal
         note={activePdfNote}
         isOpen={isPdfModalOpen}

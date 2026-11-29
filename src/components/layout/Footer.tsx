@@ -3,25 +3,23 @@ import { GraduationCap, ShieldCheck } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-navy-950 text-slate-400 border-t border-navy-800 py-8 px-4 sm:px-6 lg:px-8 mt-12 mb-16 md:mb-0">
+    <footer className="bg-white/70 dark:bg-navy-900/70 backdrop-blur-md text-slate-500 dark:text-slate-400 border-t border-slate-200/80 dark:border-navy-800 py-6 px-4 sm:px-6 lg:px-8 mt-10 mb-20 md:mb-0">
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-royal-600/30 flex items-center justify-center text-royal-400 border border-royal-500/30">
+          <div className="w-8 h-8 rounded-xl bg-navy-900 dark:bg-royal-600/20 flex items-center justify-center text-white dark:text-royal-400 border border-white/10">
             <GraduationCap className="w-4 h-4" />
           </div>
           <div>
-            <div className="font-bold text-white text-sm">UNICAL CS HUB</div>
-            <p className="text-[11px] text-slate-400">
-              Department of Computer Science • University of Calabar, Nigeria
+            <div className="font-bold text-navy-950 dark:text-white text-xs sm:text-sm">UNICAL CS HUB</div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Department of Computer Science • University of Calabar
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-slate-400 text-center sm:text-right">
-          <ShieldCheck className="w-4 h-4 text-royal-400 inline" />
-          <span>
-            100 Level Academic Student Platform • Managed by Course Representative
-          </span>
+        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 text-center sm:text-right">
+          <ShieldCheck className="w-4 h-4 text-royal-600 dark:text-royal-400 flex-shrink-0" />
+          <span>100 Level Academic Platform • Managed by Course Representative</span>
         </div>
       </div>
     </footer>

@@ -14,7 +14,7 @@ import {
   AppNotification,
   AiProposedAction,
 } from '../types';
-import { MockStore } from '../lib/mockStore';
+import { MockStore, MutationResult } from '../lib/mockStore';
 import { ApiSync } from '../lib/apiSync';
 import { useAuth } from './AuthContext';
 
@@ -34,34 +34,38 @@ interface DataContextType {
   unreadNotifsCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
-  // Notes
-  uploadNote: (note: Omit<CourseNote, 'id' | 'uploadDate'>) => CourseNote;
-  deleteNote: (id: string) => void;
-  // Timetable
-  addTimetableClass: (entry: Omit<TimetableEntry, 'id'>) => TimetableEntry;
-  editTimetableClass: (id: string, updates: Partial<TimetableEntry>) => void;
-  deleteTimetableClass: (id: string) => void;
-  // Venues
-  updateVenue: (courseCode: string, venueName: string, notice: string) => void;
-  // Assignments
-  createAssignment: (assign: Omit<Assignment, 'id' | 'createdAt'>) => Assignment;
-  deleteAssignment: (id: string) => void;
-  submitAssignment: (sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'>) => AssignmentSubmission;
-  gradeSubmission: (id: string, grade: number, feedback: string) => void;
-  // Payments
-  submitPayment: (pay: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>) => PaymentRecord;
-  approvePayment: (id: string) => void;
-  rejectPayment: (id: string, reason: string) => void;
-  setUserCourseAccess: (studentId: string, status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED') => void;
-  // Complaints
-  submitComplaint: (comp: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>) => Complaint;
-  replyComplaint: (id: string, text: string) => void;
-  updateComplaintStatus: (id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED') => void;
-  // Announcements & Rep
-  publishAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt'>) => Announcement;
-  deleteAnnouncement: (id: string) => void;
-  updateCourseRep: (updates: Partial<CourseRepresentative>) => void;
-  // AI proposed action execution
+  // Verified Async Mutators (never fake success before server confirmation)
+  uploadNote: (
+    note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }
+  ) => Promise<MutationResult<CourseNote>>;
+  deleteNote: (id: string) => Promise<MutationResult>;
+  addTimetableClass: (entry: Omit<TimetableEntry, 'id'>) => Promise<MutationResult<TimetableEntry>>;
+  editTimetableClass: (id: string, updates: Partial<TimetableEntry>) => Promise<MutationResult<TimetableEntry>>;
+  deleteTimetableClass: (id: string) => Promise<MutationResult>;
+  updateVenue: (courseCode: string, venueName: string, notice: string) => Promise<MutationResult<LectureVenue>>;
+  createAssignment: (assign: Omit<Assignment, 'id' | 'createdAt'>) => Promise<MutationResult<Assignment>>;
+  deleteAssignment: (id: string) => Promise<MutationResult>;
+  submitAssignment: (
+    sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }
+  ) => Promise<MutationResult<AssignmentSubmission>>;
+  gradeSubmission: (id: string, grade: number, feedback: string) => Promise<MutationResult<AssignmentSubmission>>;
+  submitPayment: (pay: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>) => Promise<MutationResult<PaymentRecord>>;
+  approvePayment: (id: string) => Promise<MutationResult<PaymentRecord>>;
+  rejectPayment: (id: string, reason: string) => Promise<MutationResult<PaymentRecord>>;
+  setUserCourseAccess: (
+    studentId: string,
+    status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED'
+  ) => Promise<MutationResult>;
+  submitComplaint: (
+    comp: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>
+  ) => Promise<MutationResult<Complaint>>;
+  replyComplaint: (id: string, text: string) => Promise<MutationResult<Complaint>>;
+  updateComplaintStatus: (id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED') => Promise<MutationResult<Complaint>>;
+  publishAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt'>) => Promise<MutationResult<Announcement>>;
+  deleteAnnouncement: (id: string) => Promise<MutationResult>;
+  updateCourseRep: (
+    updates: Partial<CourseRepresentative> & { photoBase64?: string; photoFileName?: string; mimeType?: string }
+  ) => Promise<MutationResult<CourseRepresentative>>;
   executeAiAction: (action: AiProposedAction) => Promise<{ success: boolean; message: string }>;
   refreshData: () => Promise<void>;
 }
@@ -105,13 +109,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    // Initial cloud sync
-    MockStore.initCloudSync();
-
-    // Listen for reactive store updates
+    MockStore.forceSync();
     const unsubscribe = MockStore.subscribe(syncState);
-
-    // Periodic fast background sync every 6 seconds for near real-time updates
     const interval = setInterval(() => {
       MockStore.initCloudSync();
     }, 6000);
@@ -120,106 +119,49 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribe();
       clearInterval(interval);
     };
-  }, []);
+  }, [user?.id, user?.role, user?.paymentStatus]);
 
   const unreadNotifsCount = notifications.filter((n) => !n.isRead).length;
 
-  const markNotificationRead = (id: string) => {
-    MockStore.markNotificationRead(id);
-  };
+  const markNotificationRead = (id: string) => MockStore.markNotificationRead(id);
+  const markAllNotificationsRead = () => MockStore.markAllNotificationsRead();
 
-  const markAllNotificationsRead = () => {
-    MockStore.markAllNotificationsRead();
-  };
+  const uploadNote = (note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }) =>
+    MockStore.addNote(note, adminName);
 
-  // Notes
-  const uploadNote = (note: Omit<CourseNote, 'id' | 'uploadDate'>) => {
-    return MockStore.addNote(note, adminName);
-  };
-
-  const deleteNote = (id: string) => {
-    MockStore.deleteNote(id, adminName);
-  };
-
-  // Timetable
-  const addTimetableClass = (entry: Omit<TimetableEntry, 'id'>) => {
-    return MockStore.addTimetableEntry(entry, adminName);
-  };
-
-  const editTimetableClass = (id: string, updates: Partial<TimetableEntry>) => {
+  const deleteNote = (id: string) => MockStore.deleteNote(id, adminName);
+  const addTimetableClass = (entry: Omit<TimetableEntry, 'id'>) => MockStore.addTimetableEntry(entry, adminName);
+  const editTimetableClass = (id: string, updates: Partial<TimetableEntry>) =>
     MockStore.editTimetableEntry(id, updates, adminName);
-  };
-
-  const deleteTimetableClass = (id: string) => {
-    MockStore.deleteTimetableEntry(id, adminName);
-  };
-
-  // Venues
-  const updateVenue = (courseCode: string, venueName: string, notice: string) => {
+  const deleteTimetableClass = (id: string) => MockStore.deleteTimetableEntry(id, adminName);
+  const updateVenue = (courseCode: string, venueName: string, notice: string) =>
     MockStore.updateVenue(courseCode, venueName, notice, adminName);
-  };
-
-  // Assignments
-  const createAssignment = (assign: Omit<Assignment, 'id' | 'createdAt'>) => {
-    return MockStore.addAssignment(assign, adminName);
-  };
-
-  const deleteAssignment = (id: string) => {
-    MockStore.deleteAssignment(id, adminName);
-  };
-
-  const submitAssignment = (sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'>) => {
-    return MockStore.submitAssignment(sub);
-  };
-
-  const gradeSubmission = (id: string, grade: number, feedback: string) => {
+  const createAssignment = (assign: Omit<Assignment, 'id' | 'createdAt'>) =>
+    MockStore.addAssignment(assign, adminName);
+  const deleteAssignment = (id: string) => MockStore.deleteAssignment(id, adminName);
+  const submitAssignment = (
+    sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }
+  ) => MockStore.submitAssignment(sub);
+  const gradeSubmission = (id: string, grade: number, feedback: string) =>
     MockStore.gradeSubmission(id, grade, feedback, adminName);
-  };
-
-  // Payments
-  const submitPayment = (pay: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>) => {
-    return MockStore.submitPayment(pay);
-  };
-
-  const approvePayment = (id: string) => {
-    MockStore.approvePayment(id, adminName);
-  };
-
-  const rejectPayment = (id: string, reason: string) => {
-    MockStore.rejectPayment(id, reason, adminName);
-  };
-
-  const setUserCourseAccess = (studentId: string, status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED') => {
+  const submitPayment = (pay: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>) => MockStore.submitPayment(pay);
+  const approvePayment = (id: string) => MockStore.approvePayment(id, adminName);
+  const rejectPayment = (id: string, reason: string) => MockStore.rejectPayment(id, reason, adminName);
+  const setUserCourseAccess = (studentId: string, status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED') =>
     MockStore.setUserCourseAccess(studentId, status, adminName);
-  };
-
-  // Complaints
-  const submitComplaint = (comp: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>) => {
-    return MockStore.submitComplaint(comp);
-  };
-
-  const replyComplaint = (id: string, text: string) => {
-    MockStore.respondToComplaint(id, text, adminName);
-  };
-
-  const updateComplaintStatus = (id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED') => {
+  const submitComplaint = (comp: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>) =>
+    MockStore.submitComplaint(comp);
+  const replyComplaint = (id: string, text: string) => MockStore.respondToComplaint(id, text, adminName);
+  const updateComplaintStatus = (id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED') =>
     MockStore.updateComplaintStatus(id, status, adminName);
-  };
+  const publishAnnouncement = (ann: Omit<Announcement, 'id' | 'createdAt'>) =>
+    MockStore.addAnnouncement(ann, adminName);
+  const deleteAnnouncement = (id: string) => MockStore.deleteAnnouncement(id, adminName);
+  const updateCourseRep = (
+    updates: Partial<CourseRepresentative> & { photoBase64?: string; photoFileName?: string; mimeType?: string }
+  ) => MockStore.updateCourseRep(updates, adminName);
 
-  // Announcements & Rep
-  const publishAnnouncement = (ann: Omit<Announcement, 'id' | 'createdAt'>) => {
-    return MockStore.addAnnouncement(ann, adminName);
-  };
-
-  const deleteAnnouncement = (id: string) => {
-    MockStore.deleteAnnouncement(id, adminName);
-  };
-
-  const updateCourseRep = (updates: Partial<CourseRepresentative>) => {
-    MockStore.updateCourseRep(updates, adminName);
-  };
-
-  // Execute AI action after explicit confirmation
+  // Execute AI proposed action after explicit Admin confirmation
   const executeAiAction = async (action: AiProposedAction): Promise<{ success: boolean; message: string }> => {
     if (user?.role !== 'admin') {
       return { success: false, message: 'Unauthorized: Only administrators can execute AI commands.' };
@@ -228,7 +170,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const details = action.details || {};
 
-      // If action is a destructive deletion, pass to server confirmation endpoint
       if (
         action.type === 'DELETE_ASSIGNMENT' ||
         action.type === 'DELETE_NOTE' ||
@@ -240,18 +181,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await MockStore.forceSync();
           return { success: true, message: res.message || `Confirmed and completed: ${action.summary}` };
         }
-        // Fallback to local delete if server didn't handle
-        if (action.type === 'DELETE_ASSIGNMENT') deleteAssignment(details.id);
-        if (action.type === 'DELETE_NOTE') deleteNote(details.id);
-        if (action.type === 'DELETE_TIMETABLE_CLASS') deleteTimetableClass(details.id);
-        if (action.type === 'DELETE_ANNOUNCEMENT') deleteAnnouncement(details.id);
-        await MockStore.forceSync();
-        return { success: true, message: `Completed deletion: ${action.summary}` };
+        return { success: false, message: res?.error || `Failed to complete deletion: ${action.summary}` };
       }
 
       switch (action.type) {
         case 'ADD_TIMETABLE_CLASS': {
-          addTimetableClass({
+          const r = await addTimetableClass({
             dayOfWeek: details.dayOfWeek || 'Monday',
             startTime: details.startTime || '08:00',
             endTime: details.endTime || '10:00',
@@ -260,70 +195,78 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             lecturer: details.lecturer || 'Course Lecturer',
             venue: details.venue || 'Science Lecture Theatre (SLT)',
             semester: 'First Semester',
-            academicYear: '2026/2027'
+            academicYear: '2026/2027',
           });
-          await MockStore.forceSync();
-          return { success: true, message: `Successfully added ${details.courseCode} to timetable for ${details.dayOfWeek} at ${details.startTime}.` };
+          return r.success
+            ? { success: true, message: `Added ${details.courseCode} to timetable for ${details.dayOfWeek} at ${details.startTime}.` }
+            : { success: false, message: r.error || 'Failed to add class to timetable.' };
         }
 
         case 'CHANGE_VENUE': {
-          updateVenue(
+          const r = await updateVenue(
             details.courseCode || 'COS101',
             details.venueName || 'Computing Lecture Hall',
             details.changeNotice || `Venue changed to ${details.venueName}`
           );
-          await MockStore.forceSync();
-          return { success: true, message: `Updated venue for ${details.courseCode} to ${details.venueName}.` };
+          return r.success
+            ? { success: true, message: `Updated venue for ${details.courseCode} to ${details.venueName}.` }
+            : { success: false, message: r.error || 'Failed to update venue.' };
         }
 
         case 'CREATE_ASSIGNMENT': {
-          createAssignment({
+          const r = await createAssignment({
             courseCode: details.courseCode || 'COS101',
             title: details.title || 'Continuous Assessment 1',
-            instructions: details.instructions || 'Follow instructions given in class and submit PDF or Word document.',
+            instructions: details.instructions || 'Follow instructions given in class.',
             dueDate: details.dueDate || new Date(Date.now() + 7 * 86400000).toISOString(),
             maxScore: details.maxScore || 20,
-            createdBy: adminName
+            createdBy: adminName,
           });
-          await MockStore.forceSync();
-          return { success: true, message: `Created assignment for ${details.courseCode}: "${details.title}".` };
+          return r.success
+            ? { success: true, message: `Created assignment for ${details.courseCode}: "${details.title}".` }
+            : { success: false, message: r.error || 'Failed to create assignment.' };
         }
 
         case 'PUBLISH_ANNOUNCEMENT': {
-          publishAnnouncement({
+          const r = await publishAnnouncement({
             title: details.title || 'Departmental Notice',
             content: details.content || 'Please check the department portal regularly.',
             priority: details.priority || 'NORMAL',
             targetLevel: '100',
-            authorName: adminName
+            authorName: adminName,
           });
-          await MockStore.forceSync();
-          return { success: true, message: `Published announcement: "${details.title}".` };
+          return r.success
+            ? { success: true, message: `Published announcement: "${details.title}".` }
+            : { success: false, message: r.error || 'Failed to publish announcement.' };
         }
 
         case 'UPLOAD_NOTE': {
-          uploadNote({
+          const r = await uploadNote({
             courseCode: details.courseCode || 'COS101',
             lectureNumber: Number(details.lectureNumber) || 1,
             topic: details.topic || 'Lecture Note',
             description: details.description || `Lecture notes for ${details.courseCode}`,
-            fileUrl: details.fileUrl || 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+            fileUrl: '',
             fileName: details.fileName || `${details.courseCode}_Lecture${details.lectureNumber || 1}.pdf`,
-            fileSize: details.fileSize || '1.2 MB',
+            fileSize: details.fileSize || 'Generated PDF',
+            fileBase64: details.fileBase64,
+            mimeType: details.mimeType,
           });
-          await MockStore.forceSync();
-          return { success: true, message: `Uploaded note for ${details.courseCode}: Lecture ${details.lectureNumber || 1} - "${details.topic}".` };
+          return r.success
+            ? { success: true, message: `Uploaded note for ${details.courseCode}: Lecture ${details.lectureNumber || 1} - "${details.topic}".` }
+            : { success: false, message: r.error || 'Failed to upload note.' };
         }
 
         case 'UPDATE_COURSE_REP': {
-          updateCourseRep({
+          const r = await updateCourseRep({
             ...(details.fullName ? { fullName: details.fullName } : {}),
             ...(details.phone ? { phone: details.phone } : {}),
             ...(details.email ? { email: details.email } : {}),
             ...(details.photoUrl ? { photoUrl: details.photoUrl } : {}),
           });
-          await MockStore.forceSync();
-          return { success: true, message: `Updated Course Representative details successfully.` };
+          return r.success
+            ? { success: true, message: `Updated Course Representative details successfully.` }
+            : { success: false, message: r.error || 'Failed to update Course Rep.' };
         }
 
         default:
@@ -373,7 +316,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteAnnouncement,
         updateCourseRep,
         executeAiAction,
-        refreshData
+        refreshData,
       }}
     >
       {children}

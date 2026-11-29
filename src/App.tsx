@@ -23,10 +23,10 @@ import { ComplaintsPage } from './pages/ComplaintsPage';
 import { PaymentPage } from './pages/PaymentPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert, MailWarning, LogOut, GraduationCap } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { user, isAdmin, isLoading } = useAuth();
+  const { user, isAdmin, isLoading, logout } = useAuth();
 
   // Helper to extract tab and optional param from URL hash
   const getRouteFromHash = (): { tab: string; param?: string } => {
@@ -194,9 +194,14 @@ const AppContent: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-navy-950 flex flex-col items-center justify-center text-white">
-        <div className="w-12 h-12 border-4 border-royal-500 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-xs font-semibold text-royal-200 tracking-wider uppercase">Loading UNICAL CS HUB...</p>
+      <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex flex-col items-center justify-center text-slate-900 dark:text-white px-6">
+        <div className="w-16 h-16 rounded-[22px] bg-gradient-to-br from-navy-900 to-royal-700 text-white flex items-center justify-center shadow-ios mb-5">
+          <GraduationCap className="w-8 h-8" />
+        </div>
+        <div className="w-6 h-6 border-2 border-royal-600/30 border-t-royal-600 rounded-full animate-spin mb-3" />
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wide">
+          Loading UNICAL CS HUB…
+        </p>
       </div>
     );
   }
@@ -256,16 +261,45 @@ const AppContent: React.FC = () => {
     );
   }
 
+  // Strict server-side email verification gate for student accounts
+  if (!isAdmin && !user.isEmailVerified) {
+    return (
+      <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-[28px] p-7 border border-black/5 dark:border-white/10 shadow-ios text-center">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4 border border-amber-200/70 dark:border-amber-800/50">
+            <MailWarning className="w-7 h-7" />
+          </div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white mb-2">
+            Email Verification Required
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
+            Your account (<span className="font-semibold text-slate-800 dark:text-slate-200">{user.email}</span>) has not completed OTP email verification. Please verify your email before accessing academic materials.
+          </p>
+          <button
+            onClick={() => {
+              logout();
+              updateAuthView('register');
+            }}
+            className="w-full min-h-[46px] px-5 py-3 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition ios-press shadow-sm"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sign Out & Verify Email</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Helper to navigate with parameters and simulated micro-loading transition
   const handleNavigate = (tab: string, extraParam?: string) => {
     triggerNavigation(tab, extraParam);
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
+    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       {/* Top Page Transition Progress Bar */}
       {isNavigating && (
-        <div className="fixed top-0 left-0 right-0 z-50 h-1 bg-gradient-to-r from-royal-500 via-indigo-500 to-emerald-400 animate-pulse shadow-glow" />
+        <div className="fixed top-0 left-0 right-0 z-50 h-[2.5px] bg-gradient-to-r from-royal-500 via-indigo-500 to-emerald-400 animate-pulse" />
       )}
 
       <Navbar
@@ -281,21 +315,13 @@ const AppContent: React.FC = () => {
           onOpenAi={() => setIsAiModalOpen(true)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-28 md:pb-10 min-w-0">
           {isNavigating ? (
-            <div className="min-h-[50vh] flex flex-col items-center justify-center space-y-4 animate-fade-in py-16">
-              <div className="relative">
-                <div className="w-12 h-12 border-3 border-royal-600/30 border-t-royal-600 rounded-full animate-spin" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-2.5 h-2.5 rounded-full bg-royal-600 animate-ping" />
-                </div>
-              </div>
+            <div className="min-h-[45vh] flex flex-col items-center justify-center space-y-3 animate-fade-in py-16">
+              <div className="w-8 h-8 border-2 border-royal-600/25 border-t-royal-600 rounded-full animate-spin" />
               <div className="text-center">
-                <div className="text-xs font-bold uppercase tracking-widest text-slate-700 dark:text-slate-200">
-                  Loading {navigatingSection || activeTab}...
-                </div>
-                <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                  Connecting to departmental node • Secure student session
+                <div className="text-xs font-semibold uppercase tracking-widest text-slate-600 dark:text-slate-300">
+                  {navigatingSection || activeTab}
                 </div>
               </div>
             </div>
@@ -337,17 +363,17 @@ const AppContent: React.FC = () => {
                     onOpenAi={() => setIsAiModalOpen(true)}
                   />
                 ) : (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-slate-200 dark:border-slate-800 shadow-card text-center max-w-lg mx-auto my-12">
-                    <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center mx-auto mb-4 border border-rose-200 dark:border-rose-900">
-                      <ShieldAlert className="w-8 h-8" />
+                  <div className="bg-white/95 dark:bg-slate-900/95 rounded-[28px] p-8 border border-black/5 dark:border-white/10 shadow-ios text-center max-w-lg mx-auto my-12">
+                    <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-4 border border-rose-200/70 dark:border-rose-900/50">
+                      <ShieldAlert className="w-7 h-7" />
                     </div>
-                    <h2 className="text-xl font-bold text-navy-950 dark:text-white mb-2">Access Restricted</h2>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-                      The departmental administrator area is exclusively reserved for the 100 Level Course Representative (Divine Christopher Inyang). Your student account does not have permission to view this section.
+                    <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white mb-2">Access Restricted</h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+                      The departmental administrator area is exclusively reserved for the Super Administrator (100 Level Course Representative). Your student account does not have permission to view this section.
                     </p>
                     <button
                       onClick={() => handleNavigate('dashboard')}
-                      className="px-5 py-2.5 rounded-xl bg-royal-600 text-white font-semibold text-xs shadow-sm hover:bg-royal-500 transition"
+                      className="min-h-[44px] px-6 py-2.5 rounded-2xl bg-royal-600 text-white font-semibold text-sm shadow-sm hover:bg-royal-500 transition ios-press"
                     >
                       Return to Student Dashboard
                     </button>

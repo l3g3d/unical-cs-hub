@@ -3,9 +3,9 @@
 // Can be swapped to another AI provider (e.g. Groq/OpenAI-compatible) by adding an adapter here.
 
 const DEFAULT_GEMINI_MODELS = [
-  'gemini-3.1-flash-lite',
   'gemini-flash-lite-latest',
   'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite-preview',
 ];
 
 /**
@@ -54,8 +54,9 @@ export async function callGeminiWithTools({
   systemPrompt,
   contents,
   toolDeclarations,
+  toolMode = 'AUTO',
   preferredModel,
-  timeoutMs = 8500,
+  timeoutMs = 10000,
 }) {
   if (!apiKey || !apiKey.trim()) {
     const err = new Error(
@@ -81,7 +82,7 @@ export async function callGeminiWithTools({
 
     try {
       const bodyPayload = {
-        system_instruction: {
+        systemInstruction: {
           parts: [{ text: systemPrompt }],
         },
         contents,
@@ -92,6 +93,11 @@ export async function callGeminiWithTools({
 
       if (Array.isArray(toolDeclarations) && toolDeclarations.length > 0) {
         bodyPayload.tools = [{ functionDeclarations: toolDeclarations }];
+        if (toolMode) {
+          bodyPayload.toolConfig = {
+            functionCallingConfig: { mode: toolMode },
+          };
+        }
       }
 
       const response = await fetch(url, {

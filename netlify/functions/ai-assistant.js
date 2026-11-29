@@ -1,6 +1,6 @@
 // Netlify Serverless Function: UNICAL CS HUB AI Website Assistant
-// Authenticated Admin-Only Copilot with Native Gemini Function Calling
-// Executes real CRUD operations directly against the central database (hubDb).
+// Authenticated Super-Admin-Only Copilot with Native Gemini 3.1 Function Calling
+// Executes verified CRUD operations against the central database & storage layer.
 
 import {
   ADMIN_EMAIL,
@@ -10,6 +10,9 @@ import {
   saveUploadedFile,
   getPlatformStats,
   listDomainRecords,
+  getStudentDetailedDossier,
+  listPendingPaymentsSummary,
+  listAssignmentSubmissionsWithMissing,
   updateCourse,
   uploadNoteRecord,
   updateNoteRecord,
@@ -43,8 +46,11 @@ function respond(statusCode, body) {
   };
 }
 
-const SYSTEM_PROMPT = `You are "CS HUB AI ASSISTANT", the intelligent departmental management copilot for UNICAL CS HUB (100 Level Computer Science, University of Calabar, Nigeria).
-You work directly inside the Admin Dashboard for Course Representative Divine Christopher Inyang (${ADMIN_EMAIL}).
+const VALID_COURSES = ['COS101', 'CSC181', 'GST111', 'MTH101', 'PHY101', 'PHY107', 'STA111'];
+const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+const SYSTEM_PROMPT = `You are "CS HUB AI ASSISTANT", the official AI administrative agent for UNICAL CS HUB (100 Level Computer Science, University of Calabar, Nigeria).
+You operate directly inside the Super Administrator Dashboard for Course Representative Divine Christopher Inyang (${ADMIN_EMAIL}).
 
 OFFICIAL 100 LEVEL COURSES:
 COS101 (Introduction to Computer Sciences), CSC181 (Computer Laboratory IA), GST111 (Communication in English), MTH101 (Elementary Mathematics 1), PHY101 (Introduction to Physics I), PHY107 (General Physics Practical I), STA111 (Basic Statistics).
@@ -53,43 +59,77 @@ COMMON UNICAL VENUES:
 Science Lecture Theatre (SLT), Departmental Hardware Lab, CES Hall A, CES Hall B, New Science Complex Hall 1, New Science Complex Hall 2, Physics Lecture Theatre, Physics Laboratory 2, Maths & Stats Hall 2, Computing Lecture Hall.
 
 CORE RULES OF OPERATION:
-1. USE REAL TOOLS ONLY — NEVER PRETEND OR HALLUCINATE:
-   - You have direct backend tool access to read and modify the live website database.
-   - ALWAYS call the appropriate backend function(s) before claiming any database read, creation, update, or deletion happened.
-   - Only report success AFTER the tool returns { "success": true }. If a tool returns an error, report the exact error clearly.
+1. EXECUTE REAL TOOLS ONLY — NEVER PRETEND OR HALLUCINATE:
+   - You have direct backend tool access to read and mutate the live central database & storage.
+   - ALWAYS call the appropriate tool(s) before stating any count, user info, pending payment, assignment list, missing submissions, upload, update, or deletion.
+   - Only report success AFTER the tool returns { "success": true }. If a tool fails, report the exact returned error.
 2. INSPECT BEFORE UPDATING OR DELETING:
-   - If the administrator asks to update or remove something without giving its ID (e.g. "Update Thursday's lecture time", "Change the deadline for this assignment", "Remove the outdated assignment"), FIRST call list_timetable / list_assignments / list_notes / list_announcements / list_courses to inspect real existing records and find the exact ID.
-3. CONVERSATIONAL FOLLOW-UPS FOR MISSING FIELDS:
-   - If a create/upload/update instruction is missing essential details (for instance, user just says "Add an assignment for COS101" without a title, deadline, or instructions), DO NOT guess or invent details! Ask politely for the specific missing fields and remember prior answers across conversation turns.
-   - Wait for ALL necessary fields (e.g., assignment title + dueDate + instructions; note courseCode + topic; timetable courseCode + dayOfWeek + startTime + endTime + venue; announcement title + content) before calling create/add mutating tools.
+   - If asked to edit or delete without an exact ID ("Update tomorrow's timetable", "Remove the outdated assignment"), FIRST call list_timetable / list_assignments / list_notes / list_announcements / list_courses to inspect live records and get the exact ID.
+3. CONVERSATIONAL FOLLOW-UPS FOR MISSING FIELDS & FILE ATTACHMENTS:
+   - If creating an assignment or adding a class is missing mandatory details (e.g., assignment title, instructions, or deadline; class day, time, or venue), DO NOT guess defaults! Ask for the missing details and remember prior turns.
+   - FILE UPLOAD INTEGRITY: If the admin says "Upload this PDF to COS101 notes" or "Change the Course Rep picture" WITHOUT an attached fileId in the system context (and without supplying study content text), DO NOT invent a fake file or claim an upload happened. Politely instruct the admin to attach the file using the paperclip button first.
 4. DESTRUCTIVE ACTION CONFIRMATION RULE:
-   - Deleting records (delete_assignment, delete_note, delete_timetable_class, delete_announcement) is permanent.
-   - You MUST ALWAYS set confirmed=false on your first deletion check (or state the exact target item title/code/ID and ask the admin to confirm) UNLESS the administrator ALREADY explicitly replied confirming deletion of that specific item in the current or immediately preceding turn.
-   - NEVER silently delete data on the first ambiguous ask like "remove the outdated assignment" without confirmation.
+   - Deleting records (delete_assignment, delete_note, delete_timetable_class, delete_announcement) permanently removes academic content for all students.
+   - You MUST ALWAYS set confirmed=false first (or show the exact item title/code/ID and ask for explicit confirmation) unless the admin explicitly confirmed deleting that specific item in the current or immediately preceding turn.
 5. STRICT SECURITY POLICY:
-   - You MUST NEVER approve/reject ₦500 student payments, unlock course notes manually, change passwords, or promote student roles.
-   - If requested, politely explain that financial verifications and security roles must be processed manually in Verify Payments or Students tabs.
-6. CURRENT DATE CONTEXT:
-   - When computing relative dates like "Friday" or "tomorrow", reference today's UTC date provided in the system context.`;
+   - You MUST NEVER approve or reject ₦500 student payments, grant/unlock course note access manually, change user passwords, or promote student roles. You MAY read pending payments (get_pending_payments) so the admin can review them.
+   - If asked to approve payments or change roles, explain that financial verifications and role assignments must be performed manually in Verify Payments or Students tabs.`;
 
 const TOOL_DECLARATIONS = [
   {
     name: 'get_platform_stats',
-    description: 'Get live statistics from the central database: registered students count, approved/pending/unpaid/banned counts, notes count, assignments count, timetable classes, venues, announcements, and open complaints.',
+    description: 'Get live aggregate platform statistics: total registered/approved/pending/unpaid/banned students, notes count, assignments, timetable classes, venues, announcements, pending payments, submissions, and open complaints.',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
+    name: 'get_registered_users',
+    description: 'Get registered users/students summary list or filter by name, matric number, or email.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        search: { type: 'STRING', description: 'Optional search string for student name, email, or matric number' },
+      },
+    },
+  },
+  {
+    name: 'get_student_information',
+    description: 'Get full detailed dossier for one or more students matching a query (payments, submissions count, complaints count, last login, ban status).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        query: { type: 'STRING', description: 'Student full name, matric number, email, or ID' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'get_pending_payments',
+    description: 'Retrieve all pending ₦500 OPay student payment proofs awaiting verification (read-only).',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
+  {
+    name: 'get_assignment_submissions',
+    description: 'Retrieve assignment submissions AND lists of registered students who have NOT submitted yet, optionally filtered by assignmentId or courseCode.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        assignmentId: { type: 'STRING', description: 'Optional specific assignment ID' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES, description: 'Optional course code filter' },
+      },
+    },
+  },
+  {
     name: 'list_courses',
-    description: 'Retrieve all 100L Computer Science courses including course code, title, credit units, lecturer, and description.',
+    description: 'Retrieve all 7 official 100L Computer Science courses with lecturers and credit units.',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
     name: 'list_notes',
-    description: 'Retrieve uploaded lecture notes currently on the website, optionally filtered by courseCode.',
+    description: 'Retrieve uploaded lecture notes currently stored on the portal, optionally filtered by courseCode.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Optional course code filter such as COS101 or MTH101' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
       },
     },
   },
@@ -99,28 +139,28 @@ const TOOL_DECLARATIONS = [
     parameters: {
       type: 'OBJECT',
       properties: {
-        dayOfWeek: { type: 'STRING', description: 'Optional day filter: Monday, Tuesday, Wednesday, Thursday, Friday' },
-        courseCode: { type: 'STRING', description: 'Optional course code filter' },
+        dayOfWeek: { type: 'STRING', enum: VALID_DAYS },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
       },
     },
   },
   {
     name: 'list_venues',
-    description: 'Retrieve departmental lecture venues and relocation notices, optionally filtered by courseCode.',
+    description: 'Retrieve official lecture venues and relocation notices, optionally filtered by courseCode.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Optional course code filter' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
       },
     },
   },
   {
     name: 'list_assignments',
-    description: 'Retrieve active coursework assignments currently published to students, optionally filtered by courseCode.',
+    description: 'Retrieve published coursework assignments, optionally filtered by courseCode.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Optional course code filter' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
       },
     },
   },
@@ -130,40 +170,30 @@ const TOOL_DECLARATIONS = [
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
-    name: 'list_students_summary',
-    description: 'Retrieve a summary list of registered student accounts (names, matric numbers, paymentStatus, standing, login count). Supports optional search text.',
+    name: 'upload_academic_material',
+    description: 'Save and publish a lecture note PDF/material for a course. Requires courseCode and topic PLUS either an uploaded attachment fileId from chat or explicit contentText notes.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        search: { type: 'STRING', description: 'Optional name, matric number, or email search query' },
-      },
-    },
-  },
-  {
-    name: 'upload_note',
-    description: 'Upload and publish a lecture note for a course to all approved students. Only call when courseCode and topic are known. If an uploaded fileId was provided in the prompt, include it.',
-    parameters: {
-      type: 'OBJECT',
-      properties: {
-        courseCode: { type: 'STRING', description: 'Course code e.g. COS101, MTH101, STA111' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES, description: 'Course code e.g. COS101, MTH101' },
         lectureNumber: { type: 'INTEGER', description: 'Lecture number e.g. 1, 2, 3' },
-        topic: { type: 'STRING', description: 'Lecture note topic/title' },
-        description: { type: 'STRING', description: 'Summary or description of note contents' },
-        contentText: { type: 'STRING', description: 'Optional study notes text used to generate a readable PDF when no PDF attachment was supplied' },
-        fileId: { type: 'STRING', description: 'Optional attached fileId if the admin attached a file in chat' },
-        fileName: { type: 'STRING', description: 'Optional filename' },
+        topic: { type: 'STRING', description: 'Lecture topic/title' },
+        description: { type: 'STRING', description: 'Note description/summary' },
+        contentText: { type: 'STRING', description: 'Optional written study note content if generating notes from text without a file attachment' },
+        fileId: { type: 'STRING', description: 'Uploaded attachment fileId from SYSTEM ATTACHMENT context' },
+        fileName: { type: 'STRING', description: 'Original filename' },
       },
       required: ['courseCode', 'topic'],
     },
   },
   {
     name: 'update_note',
-    description: 'Update an existing lecture note by ID (topic, lectureNumber, description, or courseCode). Call list_notes first to find the id.',
+    description: 'Update metadata (topic, lectureNumber, description, courseCode) of an existing lecture note by ID.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact ID of the note to update' },
-        courseCode: { type: 'STRING' },
+        id: { type: 'STRING' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
         lectureNumber: { type: 'INTEGER' },
         topic: { type: 'STRING' },
         description: { type: 'STRING' },
@@ -173,12 +203,12 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'delete_note',
-    description: 'Permanently delete a lecture note by ID. IMPORTANT: Set confirmed=true ONLY AFTER the admin explicitly confirms deleting this specific note.',
+    description: 'Permanently delete a lecture note by ID. Set confirmed=true ONLY AFTER explicit confirmation from admin.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact note ID to delete' },
-        confirmed: { type: 'BOOLEAN', description: 'Must be true only after explicit user confirmation' },
+        id: { type: 'STRING' },
+        confirmed: { type: 'BOOLEAN' },
       },
       required: ['id'],
     },
@@ -189,26 +219,26 @@ const TOOL_DECLARATIONS = [
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Course code e.g. COS101, STA111' },
-        title: { type: 'STRING', description: 'Assignment title' },
-        instructions: { type: 'STRING', description: 'Questions and submission instructions' },
-        dueDate: { type: 'STRING', description: 'Deadline date/time string (ISO 8601 preferred or clear readable date)' },
-        maxScore: { type: 'INTEGER', description: 'Maximum marks (default 20)' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
+        title: { type: 'STRING' },
+        instructions: { type: 'STRING' },
+        dueDate: { type: 'STRING', description: 'ISO 8601 date/time or clear deadline string' },
+        maxScore: { type: 'INTEGER' },
       },
       required: ['courseCode', 'title', 'instructions', 'dueDate'],
     },
   },
   {
     name: 'update_assignment',
-    description: 'Update an existing assignment by ID (change deadline dueDate, title, instructions, or maxScore). Call list_assignments first to get the ID.',
+    description: 'Update an existing assignment (deadline, title, instructions, maxScore) by ID. Call list_assignments first.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact assignment ID' },
-        courseCode: { type: 'STRING' },
+        id: { type: 'STRING' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
         title: { type: 'STRING' },
         instructions: { type: 'STRING' },
-        dueDate: { type: 'STRING', description: 'Updated deadline' },
+        dueDate: { type: 'STRING' },
         maxScore: { type: 'INTEGER' },
       },
       required: ['id'],
@@ -216,42 +246,42 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'delete_assignment',
-    description: 'Permanently delete an assignment by ID. IMPORTANT: Set confirmed=true ONLY AFTER the admin explicitly confirms deleting this specific assignment.',
+    description: 'Permanently delete an assignment by ID. Set confirmed=true ONLY AFTER explicit confirmation from admin.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact assignment ID to delete' },
-        confirmed: { type: 'BOOLEAN', description: 'Must be true only after explicit user confirmation' },
+        id: { type: 'STRING' },
+        confirmed: { type: 'BOOLEAN' },
       },
       required: ['id'],
     },
   },
   {
     name: 'add_timetable_class',
-    description: 'Add a new class session to the weekly timetable.',
+    description: 'Add a new lecture session to the weekly timetable.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Course code e.g. COS101' },
-        dayOfWeek: { type: 'STRING', description: 'Monday, Tuesday, Wednesday, Thursday, or Friday' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
+        dayOfWeek: { type: 'STRING', enum: VALID_DAYS },
         startTime: { type: 'STRING', description: '24h HH:MM format e.g. 08:00 or 14:00' },
         endTime: { type: 'STRING', description: '24h HH:MM format e.g. 10:00 or 16:00' },
-        venue: { type: 'STRING', description: 'Lecture hall or laboratory name' },
-        lecturer: { type: 'STRING', description: 'Optional lecturer name' },
+        venue: { type: 'STRING' },
+        lecturer: { type: 'STRING' },
       },
       required: ['courseCode', 'dayOfWeek', 'startTime', 'endTime', 'venue'],
     },
   },
   {
     name: 'update_timetable_class',
-    description: 'Update an existing timetable class by ID (time, day, venue, lecturer). Call list_timetable first to find the exact class ID.',
+    description: 'Update an existing timetable class by ID (dayOfWeek, startTime, endTime, venue, lecturer). Call list_timetable first.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact timetable entry ID' },
-        dayOfWeek: { type: 'STRING' },
-        startTime: { type: 'STRING', description: '24h HH:MM format' },
-        endTime: { type: 'STRING', description: '24h HH:MM format' },
+        id: { type: 'STRING' },
+        dayOfWeek: { type: 'STRING', enum: VALID_DAYS },
+        startTime: { type: 'STRING' },
+        endTime: { type: 'STRING' },
         venue: { type: 'STRING' },
         lecturer: { type: 'STRING' },
       },
@@ -260,38 +290,38 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'delete_timetable_class',
-    description: 'Permanently delete a timetable class by ID. IMPORTANT: Set confirmed=true ONLY AFTER the admin explicitly confirms deleting this specific class.',
+    description: 'Permanently remove a timetable class by ID. Set confirmed=true ONLY AFTER explicit confirmation.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact timetable entry ID' },
-        confirmed: { type: 'BOOLEAN', description: 'Must be true only after explicit user confirmation' },
+        id: { type: 'STRING' },
+        confirmed: { type: 'BOOLEAN' },
       },
       required: ['id'],
     },
   },
   {
     name: 'update_venue',
-    description: 'Update or relocate the official lecture venue for a course across both the Venues tracker and Weekly Timetable.',
+    description: 'Relocate a course lecture venue across Venues tracker and Timetable.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        courseCode: { type: 'STRING', description: 'Course code e.g. COS101' },
-        venueName: { type: 'STRING', description: 'New venue / hall name' },
-        changeNotice: { type: 'STRING', description: 'Relocation notice message for students' },
-        dayTime: { type: 'STRING', description: 'Optional schedule display label e.g. Mondays 8:00 AM - 10:00 AM' },
-        capacity: { type: 'INTEGER', description: 'Optional room seat capacity' },
+        courseCode: { type: 'STRING', enum: VALID_COURSES },
+        venueName: { type: 'STRING' },
+        changeNotice: { type: 'STRING' },
+        dayTime: { type: 'STRING' },
+        capacity: { type: 'INTEGER' },
       },
       required: ['courseCode', 'venueName'],
     },
   },
   {
     name: 'update_course',
-    description: 'Update course metadata or assigned lecturer information.',
+    description: 'Update course metadata (title, creditUnits, lecturer, description) for one of the 7 courses.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        code: { type: 'STRING', description: 'Course code e.g. COS101' },
+        code: { type: 'STRING', enum: VALID_COURSES },
         title: { type: 'STRING' },
         creditUnits: { type: 'INTEGER' },
         lecturer: { type: 'STRING' },
@@ -302,38 +332,39 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'publish_announcement',
-    description: 'Publish a departmental announcement visible on all student dashboards.',
+    description: 'Publish an official departmental announcement visible to all registered students.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        title: { type: 'STRING', description: 'Announcement headline' },
-        content: { type: 'STRING', description: 'Full announcement message' },
-        priority: { type: 'STRING', description: 'NORMAL or URGENT' },
+        title: { type: 'STRING' },
+        content: { type: 'STRING' },
+        priority: { type: 'STRING', enum: ['NORMAL', 'URGENT'] },
       },
       required: ['title', 'content'],
     },
   },
   {
     name: 'delete_announcement',
-    description: 'Permanently delete a departmental announcement by ID. IMPORTANT: Set confirmed=true ONLY AFTER explicit confirmation.',
+    description: 'Permanently delete a departmental announcement by ID. Set confirmed=true ONLY AFTER explicit confirmation.',
     parameters: {
       type: 'OBJECT',
       properties: {
-        id: { type: 'STRING', description: 'Exact announcement ID' },
-        confirmed: { type: 'BOOLEAN', description: 'Must be true only after explicit user confirmation' },
+        id: { type: 'STRING' },
+        confirmed: { type: 'BOOLEAN' },
       },
       required: ['id'],
     },
   },
   {
     name: 'update_course_rep',
-    description: 'Update Course Representative contact card details displayed on student dashboards.',
+    description: 'Update Course Representative profile details or official picture. Pass photoFileId if an image was attached in chat.',
     parameters: {
       type: 'OBJECT',
       properties: {
         fullName: { type: 'STRING' },
         phone: { type: 'STRING' },
         email: { type: 'STRING' },
+        photoFileId: { type: 'STRING', description: 'Uploaded image fileId from SYSTEM ATTACHMENT context' },
       },
     },
   },
@@ -351,10 +382,26 @@ function isExplicitDeleteConfirmationText(text) {
   return /^(yes|confirm|go ahead|proceed|delete it|do it|yes,? please|sure|okay,? delete|ok,? delete)/i.test(lower);
 }
 
+function shouldForceReadOrActionTool(text) {
+  const lower = String(text || '').trim().toLowerCase();
+  return /\b(how many|count|stats|statistics|registered|verified|students|pending|payments|proofs|submissions|not submitted|haven't submitted|list|show me|what are|available|who has)\b/i.test(
+    lower
+  );
+}
+
 async function executeToolCall(name, args = {}, adminUser, contextMeta = {}) {
   switch (name) {
     case 'get_platform_stats':
       return { success: true, stats: await getPlatformStats() };
+    case 'get_registered_users':
+    case 'list_students_summary':
+      return { success: true, students: await listDomainRecords('users', args) };
+    case 'get_student_information':
+      return { success: true, matches: await getStudentDetailedDossier(args.query || args.search) };
+    case 'get_pending_payments':
+      return { success: true, pendingPayments: await listPendingPaymentsSummary() };
+    case 'get_assignment_submissions':
+      return { success: true, report: await listAssignmentSubmissionsWithMissing(args) };
     case 'list_courses':
       return { success: true, courses: await listDomainRecords('courses', args) };
     case 'list_notes':
@@ -367,19 +414,27 @@ async function executeToolCall(name, args = {}, adminUser, contextMeta = {}) {
       return { success: true, assignments: await listDomainRecords('assignments', args) };
     case 'list_announcements':
       return { success: true, announcements: await listDomainRecords('announcements', args) };
-    case 'list_students_summary':
-      return { success: true, students: await listDomainRecords('users', args) };
 
-    case 'upload_note':
+    case 'upload_academic_material':
+    case 'upload_note': {
+      const resolvedFileId = args.fileId || contextMeta.uploadedAttachment?.fileId;
+      if (!resolvedFileId && !args.contentText) {
+        return {
+          success: false,
+          error:
+            'No PDF/document file was attached and no study text was provided. Please attach the PDF or document file first using the paperclip button before uploading.',
+        };
+      }
       return uploadNoteRecord(
         {
           ...args,
-          fileId: args.fileId || contextMeta.uploadedAttachment?.fileId,
+          fileId: resolvedFileId,
           fileName: args.fileName || contextMeta.uploadedAttachment?.fileName,
           fileSize: contextMeta.uploadedAttachment?.fileSize,
         },
         adminUser
       );
+    }
     case 'update_note':
       return updateNoteRecord(args, adminUser);
     case 'create_assignment':
@@ -387,17 +442,27 @@ async function executeToolCall(name, args = {}, adminUser, contextMeta = {}) {
     case 'update_assignment':
       return updateAssignmentRecord(args, adminUser);
     case 'add_timetable_class':
+    case 'create_class':
       return addTimetableClassRecord(args, adminUser);
     case 'update_timetable_class':
+    case 'update_timetable':
       return updateTimetableClassRecord(args, adminUser);
     case 'update_venue':
       return updateVenueRecord(args, adminUser);
     case 'update_course':
+    case 'update_course_information':
       return updateCourse(args, adminUser);
     case 'publish_announcement':
       return publishAnnouncementRecord(args, adminUser);
     case 'update_course_rep':
-      return updateCourseRepRecord(args, adminUser);
+    case 'update_course_representative_picture': {
+      const photoFileId =
+        args.photoFileId ||
+        (contextMeta.uploadedAttachment?.mimeType?.startsWith('image/')
+          ? contextMeta.uploadedAttachment.fileId
+          : undefined);
+      return updateCourseRepRecord({ ...args, photoFileId }, adminUser);
+    }
 
     case 'delete_assignment':
     case 'delete_note':
@@ -465,7 +530,7 @@ export const handler = async (event) => {
       return respond(200, {
         success: true,
         provider: process.env.AI_PROVIDER || 'gemini',
-        model: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+        model: process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
         configured: Boolean(key),
         source: secrets.geminiSource,
         maskedKey,
@@ -483,7 +548,6 @@ export const handler = async (event) => {
       return respond(400, { success: false, error: 'Invalid JSON request body.' });
     }
 
-    // 1. Admin configuration / diagnostic actions
     if (body.action === 'SAVE_AI_KEY') {
       if (!body.apiKey || !String(body.apiKey).trim()) {
         return respond(400, { success: false, error: 'API key cannot be empty.' });
@@ -504,7 +568,7 @@ export const handler = async (event) => {
       return respond(200, { success: true, model: probe.modelUsed, reply: text || 'ONLINE' });
     }
 
-    // 2. Explicit Confirmation Card Execution (Destructive deletions)
+    // Explicit Confirmation Card Execution (Destructive deletions)
     if (body.confirmAction && body.confirmAction.type) {
       const act = body.confirmAction;
       const details = act.details || {};
@@ -535,7 +599,7 @@ export const handler = async (event) => {
       });
     }
 
-    // 3. Natural Language Conversational Turn + Real Tool Loop
+    // Natural Language Conversational Turn + Verified Tool Loop
     const userMessage = String(body.message || '').trim();
     const history = Array.isArray(body.history) ? body.history : [];
     const attachment = body.attachment || null;
@@ -547,17 +611,21 @@ export const handler = async (event) => {
     let uploadedAttachment = null;
     let promptWithContext = userMessage;
     if (attachment && attachment.base64Data) {
+      const isImage = String(attachment.mimeType || '').startsWith('image/');
       const saved = await saveUploadedFile({
-        fileName: attachment.fileName || 'uploaded_document.pdf',
+        fileName: attachment.fileName || (isImage ? 'uploaded_photo.jpg' : 'uploaded_document.pdf'),
         mimeType: attachment.mimeType || 'application/pdf',
         base64Data: attachment.base64Data,
         uploadedBy: callerUser.email,
+        bucketId: isImage ? 'course-rep-pictures' : 'academic-materials',
+        ownerFolder: isImage ? 'rep' : 'ai-uploads',
+        isPublic: isImage,
       });
       if (saved.error) {
         return respond(400, { success: false, error: `Attachment error: ${saved.error}` });
       }
       uploadedAttachment = saved;
-      promptWithContext = `${userMessage || 'Upload this attached file.'}\n\n[SYSTEM ATTACHMENT UPLOADED TO FILE STORE: fileId="${saved.fileId}", fileName="${saved.fileName}", fileSize="${saved.fileSize}". Pass fileId="${saved.fileId}" if calling upload_note.]`;
+      promptWithContext = `${userMessage || 'Process this attached file.'}\n\n[SYSTEM ATTACHMENT STORED: fileId="${saved.fileId}", fileName="${saved.fileName}", mimeType="${saved.mimeType}", fileSize="${saved.fileSize}". Pass fileId="${saved.fileId}" to upload_academic_material (for PDF/doc) or photoFileId="${saved.fileId}" to update_course_rep (for image).]`;
     }
 
     const secrets = await getServerSecrets();
@@ -576,18 +644,24 @@ export const handler = async (event) => {
     let modelUsed = '';
     const startTime = Date.now();
     const MAX_STEPS = 5;
+    let forcedRetryUsed = false;
 
     for (let step = 0; step < MAX_STEPS; step++) {
-      // Guard against Netlify synchronous function timeout (10s)
-      const remainingMs = Math.max(2500, 9000 - (Date.now() - startTime));
+      const remainingMs = Math.max(4000, 20000 - (Date.now() - startTime));
+      const forceToolThisTurn =
+        step === 0 && !forcedRetryUsed && shouldForceReadOrActionTool(userMessage);
+
       const turn = await generateAssistantTurn({
         apiKey: secrets.geminiApiKey,
         systemPrompt: fullSystemPrompt,
         contents,
         toolDeclarations: TOOL_DECLARATIONS,
+        toolMode: forceToolThisTurn && executedTools.length === 0 ? 'ANY' : 'AUTO',
         preferredModel: process.env.GEMINI_MODEL || undefined,
-        timeoutMs: Math.min(7000, remainingMs),
+        timeoutMs: Math.min(10000, remainingMs),
       });
+
+      if (forceToolThisTurn) forcedRetryUsed = true;
 
       modelUsed = turn.modelUsed;
       const parts = turn.parts || [];
@@ -599,7 +673,6 @@ export const handler = async (event) => {
         break;
       }
 
-      // Append complete model parts (preserving thoughtSignature for Gemini 3.x multi-turn tools!)
       contents.push({ role: 'model', parts });
 
       const responseParts = [];
@@ -622,7 +695,6 @@ export const handler = async (event) => {
 
       contents.push({ role: 'user', parts: responseParts });
 
-      // If we hit step limit or timed close, generate a clean summary fallback
       if (step === MAX_STEPS - 1) {
         finalMessage = textParts.join('\n\n') || 'Operations processed.';
       }
@@ -632,7 +704,7 @@ export const handler = async (event) => {
       (t) =>
         t.success &&
         !t.tool.startsWith('list_') &&
-        t.tool !== 'get_platform_stats'
+        !t.tool.startsWith('get_')
     );
 
     return respond(200, {

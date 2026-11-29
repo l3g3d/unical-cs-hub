@@ -4,6 +4,7 @@
 export interface EmailDispatchOptions {
   to: string;
   fullName: string;
+  matricNumber?: string;
   type: 'REGISTRATION_OTP' | 'PASSWORD_RESET_OTP' | 'TEST_EMAIL';
   code: string;
 }
@@ -81,6 +82,7 @@ export const EmailService = {
     const payload = {
       to: options.to.trim().toLowerCase(),
       fullName: options.fullName,
+      matricNumber: options.matricNumber,
       type: options.type,
       code: options.code,
       apiKey: apiKey || config.apiKey,
@@ -107,31 +109,31 @@ export const EmailService = {
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('text/html')) {
         console.error('[EmailService] Function not deployed — got HTML response');
-        this.addLog(options.to, options.type, 'FAILED', 'function-missing', options.code, 'Netlify function not deployed');
-        return { success: true, delivered: false, error: 'Email function not deployed. Contact admin.' };
+        this.addLog(options.to, options.type, 'FAILED', 'function-missing', undefined, 'Email endpoint unavailable');
+        return { success: false, delivered: false, error: 'Email service endpoint is unreachable or not deployed.' };
       }
 
       if (!res.ok) {
         const errorText = await res.text();
         console.error('[EmailService] Function error:', res.status, errorText);
-        this.addLog(options.to, options.type, 'FAILED', 'server-error', options.code, errorText);
-        return { success: true, delivered: false, error: `Server error: ${res.status}` };
+        this.addLog(options.to, options.type, 'FAILED', 'server-error', undefined, errorText);
+        return { success: false, delivered: false, error: `Email dispatch server error (${res.status}): ${errorText}` };
       }
 
       const data = await res.json();
 
       if (data.delivered) {
-        this.addLog(options.to, options.type, 'DELIVERED', data.provider || 'serverless', options.code);
+        this.addLog(options.to, options.type, 'DELIVERED', data.provider || 'brevo', options.code);
         return { success: true, delivered: true };
       } else {
-        // Function responded but no email provider was configured
-        this.addLog(options.to, options.type, 'QUEUED', data.provider || 'no-provider', options.code, 'No email provider configured');
-        return { success: true, delivered: false, error: 'Email provider not configured on server.' };
+        const reason = data.error || 'Email delivery could not be verified. Check Brevo API key configuration.';
+        this.addLog(options.to, options.type, 'FAILED', data.provider || 'no-provider', undefined, reason);
+        return { success: false, delivered: false, error: reason };
       }
     } catch (err: any) {
       console.error('[EmailService] Fetch failed:', err.message);
-      this.addLog(options.to, options.type, 'FAILED', 'network-error', options.code, err.message);
-      return { success: true, delivered: false, error: err.message };
+      this.addLog(options.to, options.type, 'FAILED', 'network-error', undefined, err.message);
+      return { success: false, delivered: false, error: err?.message || 'Network error dispatching verification email.' };
     }
   },
 };

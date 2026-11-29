@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ApiSync } from '../../lib/apiSync';
 import {
   Bell,
   Search,
@@ -21,10 +22,9 @@ interface Props {
   activeTab: string;
   setActiveTab: (tab: string) => void;
   onOpenAi: () => void;
-  onSearchSelect?: (type: string, id: string) => void;
 }
 
-export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onSearchSelect }) => {
+export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
   const { user, isAdmin, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { notifications, unreadNotifsCount, markNotificationRead, markAllNotificationsRead, courses, notes, assignments } = useData();
@@ -34,7 +34,6 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
 
-  // Global search filtering
   const filteredCourses = searchQuery.trim()
     ? courses.filter(
         (c) =>
@@ -60,24 +59,26 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
     : [];
 
   const hasResults = filteredCourses.length > 0 || filteredNotes.length > 0 || filteredAssignments.length > 0;
+  const resolvedAvatar = ApiSync.getAuthorizedFileUrl(user?.avatarUrl) || user?.avatarUrl;
 
   return (
-    <header className="sticky top-0 z-40 bg-navy-900 border-b border-navy-800 text-white shadow-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Brand Logo & Name */}
-        <div
+    <header className="sticky top-0 z-40 pt-safe bg-navy-900/90 dark:bg-navy-950/90 backdrop-blur-xl border-b border-white/10 text-white shadow-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+        {/* Brand Identity */}
+        <button
+          type="button"
           onClick={() => setActiveTab('dashboard')}
-          className="flex items-center gap-3 cursor-pointer group flex-shrink-0"
+          className="flex items-center gap-3 group flex-shrink-0 text-left min-h-[44px] active:scale-[0.98] transition"
         >
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-royal-500 to-navy-950 p-1.5 flex items-center justify-center border border-royal-400/30 shadow-glow group-hover:scale-105 transition">
-            <GraduationCap className="w-6 h-6 text-white" />
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-royal-500 to-royal-700 p-1.5 flex items-center justify-center border border-white/20 shadow-glow">
+            <GraduationCap className="w-5 h-5 text-white" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold tracking-tight text-white text-base sm:text-lg">
                 UNICAL CS HUB
               </span>
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-royal-600/50 text-royal-200 border border-royal-500/30 uppercase">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-royal-200 border border-white/15 uppercase">
                 100L
               </span>
             </div>
@@ -85,9 +86,9 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
               Department of Computer Science
             </p>
           </div>
-        </div>
+        </button>
 
-        {/* Global Search Bar */}
+        {/* iOS Spotlight-style Search Bar */}
         <div className="flex-1 max-w-md relative hidden md:block">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -99,86 +100,93 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
                 setShowSearchResults(true);
               }}
               onFocus={() => setShowSearchResults(true)}
-              placeholder="Search courses, lecture notes, assignments..."
-              className="w-full bg-navy-950/70 border border-navy-700 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 focus:border-royal-500 transition"
+              onBlur={() => setTimeout(() => setShowSearchResults(false), 180)}
+              placeholder="Search courses, notes, assignments..."
+              className="w-full h-10 bg-white/10 hover:bg-white/15 focus:bg-navy-950/90 border border-white/10 rounded-2xl pl-10 pr-4 text-xs text-white placeholder-slate-300/80 focus:outline-none focus:ring-2 focus:ring-royal-400 transition"
             />
           </div>
 
-          {/* Search Dropdown */}
           {showSearchResults && searchQuery.trim() && (
-            <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-xl shadow-2xl border border-slate-200 text-slate-800 p-2 z-50 max-h-80 overflow-y-auto">
+            <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 p-2.5 z-50 max-h-80 overflow-y-auto animate-fade-in">
               {!hasResults ? (
-                <div className="p-3 text-xs text-slate-500 text-center">
+                <div className="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">
                   No matching courses, notes, or assignments found.
                 </div>
               ) : (
                 <div className="space-y-2 text-xs">
                   {filteredCourses.length > 0 && (
                     <div>
-                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2 py-1">
+                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2.5 py-1">
                         Courses
                       </div>
                       {filteredCourses.map((c) => (
-                        <div
+                        <button
                           key={c.code}
+                          type="button"
                           onClick={() => {
                             setActiveTab('notes');
                             setShowSearchResults(false);
                             setSearchQuery('');
                           }}
-                          className="px-2.5 py-1.5 hover:bg-slate-100 rounded-lg cursor-pointer flex items-center justify-between"
+                          className="w-full px-3 py-2 hover:bg-slate-100 dark:hover:bg-navy-800 rounded-xl cursor-pointer flex items-center justify-between text-left"
                         >
-                          <span className="font-semibold text-navy-900">{c.code}</span>
-                          <span className="text-slate-500 truncate ml-2">{c.title}</span>
-                        </div>
+                          <span className="font-semibold text-navy-900 dark:text-white">{c.code}</span>
+                          <span className="text-slate-500 dark:text-slate-400 truncate ml-2">{c.title}</span>
+                        </button>
                       ))}
                     </div>
                   )}
 
                   {filteredNotes.length > 0 && (
                     <div>
-                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2 py-1">
+                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2.5 py-1">
                         Lecture Notes
                       </div>
                       {filteredNotes.map((n) => (
-                        <div
+                        <button
                           key={n.id}
+                          type="button"
                           onClick={() => {
                             setActiveTab('notes');
                             setShowSearchResults(false);
                             setSearchQuery('');
                           }}
-                          className="px-2.5 py-1.5 hover:bg-slate-100 rounded-lg cursor-pointer flex items-center justify-between"
+                          className="w-full px-3 py-2 hover:bg-slate-100 dark:hover:bg-navy-800 rounded-xl cursor-pointer flex items-center justify-between text-left"
                         >
-                          <span className="font-medium text-slate-900 truncate">
+                          <span className="font-medium text-slate-900 dark:text-white truncate">
                             {n.courseCode}: {n.topic}
                           </span>
-                          <span className="text-[10px] text-royal-600 font-semibold ml-2">Lecture {n.lectureNumber}</span>
-                        </div>
+                          <span className="text-[10px] text-royal-600 dark:text-royal-400 font-semibold ml-2">
+                            Lec {n.lectureNumber}
+                          </span>
+                        </button>
                       ))}
                     </div>
                   )}
 
                   {filteredAssignments.length > 0 && (
                     <div>
-                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2 py-1">
+                      <div className="font-bold text-[10px] uppercase tracking-wider text-slate-400 px-2.5 py-1">
                         Assignments
                       </div>
                       {filteredAssignments.map((a) => (
-                        <div
+                        <button
                           key={a.id}
+                          type="button"
                           onClick={() => {
                             setActiveTab('assignments');
                             setShowSearchResults(false);
                             setSearchQuery('');
                           }}
-                          className="px-2.5 py-1.5 hover:bg-slate-100 rounded-lg cursor-pointer flex items-center justify-between"
+                          className="w-full px-3 py-2 hover:bg-slate-100 dark:hover:bg-navy-800 rounded-xl cursor-pointer flex items-center justify-between text-left"
                         >
-                          <span className="font-medium text-slate-900 truncate">
+                          <span className="font-medium text-slate-900 dark:text-white truncate">
                             {a.courseCode}: {a.title}
                           </span>
-                          <span className="text-[10px] text-amber-600 font-semibold ml-2">Task</span>
-                        </div>
+                          <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold ml-2">
+                            Task
+                          </span>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -188,99 +196,104 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
           )}
         </div>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* AI Assistant Quick Pill (Visible exclusively to Admin) */}
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           {isAdmin && (
             <button
+              type="button"
               onClick={onOpenAi}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-royal-600 to-indigo-600 hover:from-royal-500 hover:to-indigo-500 text-white text-xs font-semibold shadow-sm transition group"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-royal-600 to-royal-500 hover:from-royal-500 hover:to-royal-400 text-white text-xs font-semibold shadow-glow transition active:scale-[0.97]"
             >
-              <Bot className="w-4 h-4 text-royal-200 group-hover:rotate-12 transition" />
-              <span className="hidden sm:inline">AI Assistant</span>
+              <Bot className="w-4 h-4 text-white" />
+              <span className="hidden sm:inline">AI Copilot</span>
               <Sparkles className="w-3 h-3 text-amber-300" />
             </button>
           )}
 
-          {/* Theme Toggle Button (Light/Dark Mode) */}
           <button
+            type="button"
             onClick={toggleTheme}
-            className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-navy-800 transition"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/10 transition active:scale-95"
             title={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? (
-              <Sun className="w-5 h-5 text-amber-400 hover:rotate-45 transition transform duration-300" />
+              <Sun className="w-5 h-5 text-amber-400" />
             ) : (
-              <Moon className="w-5 h-5 text-royal-200 hover:-rotate-12 transition transform duration-300" />
+              <Moon className="w-5 h-5 text-royal-200" />
             )}
           </button>
 
-          {/* Notifications Bell */}
+          {/* Notifications Popover */}
           <div className="relative">
             <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-navy-800 transition relative"
+              type="button"
+              onClick={() => {
+                setShowNotifications(!showNotifications);
+                setShowProfileMenu(false);
+              }}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-slate-200 hover:text-white hover:bg-white/10 transition relative active:scale-95"
               aria-label="Notifications"
             >
               <Bell className="w-5 h-5" />
               {unreadNotifsCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-navy-900">
+                <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-navy-900">
                   {unreadNotifsCount}
                 </span>
               )}
             </button>
 
-            {/* Notifications Menu */}
             {showNotifications && (
-              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 text-slate-800 z-50 overflow-hidden animate-fade-in">
-                <div className="bg-navy-900 text-white p-3.5 flex items-center justify-between border-b border-navy-800">
+              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden animate-fade-in">
+                <div className="bg-navy-900 text-white px-4 py-3.5 flex items-center justify-between border-b border-navy-800">
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-royal-400" />
                     <span className="font-semibold text-xs sm:text-sm">Notifications</span>
-                    <span className="text-[10px] bg-royal-700 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[10px] bg-royal-600 px-2 py-0.5 rounded-full font-bold">
                       {unreadNotifsCount} new
                     </span>
                   </div>
                   {unreadNotifsCount > 0 && (
                     <button
+                      type="button"
                       onClick={markAllNotificationsRead}
                       className="text-[11px] text-royal-300 hover:text-white flex items-center gap-1 transition"
                     >
                       <CheckCheck className="w-3.5 h-3.5" />
-                      Mark all read
+                      Mark read
                     </button>
                   )}
                 </div>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-navy-800">
                   {notifications.length === 0 ? (
                     <div className="p-6 text-center text-xs text-slate-400">
-                      No notifications at this time.
+                      You're all caught up.
                     </div>
                   ) : (
                     notifications.map((n) => (
-                      <div
+                      <button
                         key={n.id}
+                        type="button"
                         onClick={() => {
                           markNotificationRead(n.id);
                           if (n.link) {
-                            setActiveTab(n.link.replace('/', ''));
+                            setActiveTab(n.link.replace('/', '').split('/')[0] || 'dashboard');
                             setShowNotifications(false);
                           }
                         }}
-                        className={`p-3 text-xs hover:bg-slate-50 cursor-pointer transition ${
-                          !n.isRead ? 'bg-royal-50/50' : ''
+                        className={`w-full p-3.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-navy-800/70 transition block ${
+                          !n.isRead ? 'bg-royal-50/50 dark:bg-royal-950/30' : ''
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2 mb-1">
-                          <span className="font-semibold text-slate-900">{n.title}</span>
+                        <div className="flex items-start justify-between gap-2 mb-0.5">
+                          <span className="font-semibold text-slate-900 dark:text-white">{n.title}</span>
                           <span className="text-[10px] text-slate-400 flex-shrink-0">
                             {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
-                        <p className="text-slate-600 line-clamp-2">{n.message}</p>
-                      </div>
+                        <p className="text-slate-600 dark:text-slate-400 line-clamp-2">{n.message}</p>
+                      </button>
                     ))
                   )}
                 </div>
@@ -288,37 +301,40 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
             )}
           </div>
 
-          {/* Profile Menu Trigger */}
+          {/* Profile Popover */}
           <div className="relative">
             <button
-              onClick={() => setShowProfileMenu(!showProfileMenu)}
-              className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-navy-800 transition"
+              type="button"
+              onClick={() => {
+                setShowProfileMenu(!showProfileMenu);
+                setShowNotifications(false);
+              }}
+              className="flex items-center gap-2 p-1 rounded-full hover:bg-white/10 transition min-h-[40px]"
             >
-              <div className="w-8 h-8 rounded-lg bg-royal-600 flex items-center justify-center text-white font-bold text-xs uppercase overflow-hidden border border-royal-400/40">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt={user.fullName} className="w-full h-full object-cover" />
+              <div className="w-8 h-8 rounded-full bg-royal-600 flex items-center justify-center text-white font-bold text-xs uppercase overflow-hidden border border-white/25">
+                {resolvedAvatar ? (
+                  <img src={resolvedAvatar} alt={user?.fullName} className="w-full h-full object-cover" />
                 ) : (
                   user?.fullName?.charAt(0) || 'U'
                 )}
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-300 hidden sm:block pr-0.5" />
             </button>
 
-            {/* Profile Dropdown */}
             {showProfileMenu && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl shadow-2xl border border-slate-200 text-slate-800 z-50 overflow-hidden py-2 animate-fade-in">
-                <div className="px-4 py-3 border-b border-slate-100">
-                  <p className="text-xs font-bold text-navy-950 truncate">{user?.fullName}</p>
-                  <p className="text-[11px] text-slate-500 truncate">{user?.email}</p>
+              <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden py-1.5 animate-fade-in">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-navy-800">
+                  <p className="text-xs font-bold text-navy-950 dark:text-white truncate">{user?.fullName}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user?.email}</p>
                   <div className="flex items-center gap-2 mt-2">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-100 text-navy-800">
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-100 dark:bg-navy-800 text-navy-800 dark:text-slate-200 font-mono">
                       {user?.matricNumber}
                     </span>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
                         user?.role === 'admin'
-                          ? 'bg-purple-100 text-purple-800'
-                          : 'bg-royal-100 text-royal-800'
+                          ? 'bg-royal-100 text-royal-800 dark:bg-royal-900 dark:text-royal-200'
+                          : 'bg-slate-100 text-slate-700 dark:bg-navy-800 dark:text-slate-300'
                       }`}
                     >
                       {user?.role}
@@ -326,23 +342,25 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
                   </div>
                 </div>
 
-                <div className="py-1 text-xs">
+                <div className="p-1.5 text-xs space-y-0.5">
                   <button
+                    type="button"
                     onClick={() => {
                       setActiveTab('profile');
                       setShowProfileMenu(false);
                     }}
-                    className="w-full px-4 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-slate-700"
+                    className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-navy-800 flex items-center gap-2.5 text-slate-700 dark:text-slate-200"
                   >
                     <User className="w-4 h-4 text-slate-400" />
-                    <span>My Profile</span>
+                    <span>My Profile & Security</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={toggleTheme}
-                    className="w-full px-4 py-2 text-left hover:bg-slate-50 flex items-center justify-between text-slate-700"
+                    className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-slate-100 dark:hover:bg-navy-800 flex items-center justify-between text-slate-700 dark:text-slate-200"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       {theme === 'dark' ? (
                         <Sun className="w-4 h-4 text-amber-500" />
                       ) : (
@@ -350,34 +368,36 @@ export const Navbar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi, onS
                       )}
                       <span>Appearance</span>
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-navy-800 px-2 py-0.5 rounded-full">
                       {theme === 'dark' ? 'Dark' : 'Light'}
                     </span>
                   </button>
 
                   {isAdmin && (
                     <button
+                      type="button"
                       onClick={() => {
                         setActiveTab('admin');
                         setShowProfileMenu(false);
                       }}
-                      className="w-full px-4 py-2 text-left hover:bg-slate-50 flex items-center gap-2 text-royal-700 font-semibold"
+                      className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-royal-50 dark:hover:bg-royal-950/50 flex items-center gap-2.5 text-royal-700 dark:text-royal-400 font-semibold"
                     >
-                      <Shield className="w-4 h-4 text-royal-600" />
-                      <span>Admin Management Dashboard</span>
+                      <Shield className="w-4 h-4" />
+                      <span>Admin Control Center</span>
                     </button>
                   )}
 
-                  <div className="border-t border-slate-100 my-1 pt-1">
+                  <div className="border-t border-slate-100 dark:border-navy-800 my-1 pt-1">
                     <button
+                      type="button"
                       onClick={() => {
                         logout();
                         setShowProfileMenu(false);
                       }}
-                      className="w-full px-4 py-2 text-left hover:bg-rose-50 flex items-center gap-2 text-rose-600 font-medium"
+                      className="w-full px-3 py-2.5 rounded-xl text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2.5 text-rose-600 dark:text-rose-400 font-semibold"
                     >
-                      <LogOut className="w-4 h-4 text-rose-500" />
-                      <span>Log Out</span>
+                      <LogOut className="w-4 h-4" />
+                      <span>Sign Out</span>
                     </button>
                   </div>
                 </div>

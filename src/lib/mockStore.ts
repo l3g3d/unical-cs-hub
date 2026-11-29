@@ -428,6 +428,12 @@ function setLocal<T>(key: string, val: T): void {
   }
 }
 
+export interface MutationResult<T = any> {
+  success: boolean;
+  record?: T;
+  error?: string;
+}
+
 export class MockStore {
   // Store collections
   private static courses: Course[] = getLocal('courses', INITIAL_COURSES);
@@ -479,6 +485,18 @@ export class MockStore {
         setLocal('courses', this.courses);
         changed = true;
       }
+      if (remote.courseRep && remote.courseRep.fullName) {
+        this.courseRep = remote.courseRep;
+        setLocal('courseRep', this.courseRep);
+        changed = true;
+      }
+
+      // Only overwrite departmental & personal collections from authenticated sessions
+      if (!remote._authenticated) {
+        if (changed) this.notify();
+        return;
+      }
+
       if (Array.isArray(remote.notes)) {
         this.notes = remote.notes;
         setLocal('notes', this.notes);
@@ -519,11 +537,6 @@ export class MockStore {
         setLocal('announcements', this.announcements);
         changed = true;
       }
-      if (remote.courseRep && remote.courseRep.fullName) {
-        this.courseRep = remote.courseRep;
-        setLocal('courseRep', this.courseRep);
-        changed = true;
-      }
       if (Array.isArray(remote.auditLogs)) {
         this.auditLogs = sanitizeAuditLogs(remote.auditLogs);
         setLocal('auditLogs', this.auditLogs);
@@ -540,6 +553,18 @@ export class MockStore {
 
   static async forceSync() {
     return this.initCloudSync();
+  }
+
+  static clearPersonalDataOnLogout() {
+    this.submissions = [];
+    this.payments = [];
+    this.complaints = [];
+    this.auditLogs = [];
+    setLocal('submissions', []);
+    setLocal('payments', []);
+    setLocal('complaints', []);
+    setLocal('auditLogs', []);
+    this.notify();
   }
 
   // --- Getters ---
@@ -591,112 +616,126 @@ export class MockStore {
     return this.notifications;
   }
 
-  // --- Mutators ---
-  static updateCourseRep(updates: Partial<CourseRepresentative>, adminName: string) {
-    this.courseRep = { ...this.courseRep, ...updates, updatedAt: new Date().toISOString() };
-    setLocal('courseRep', this.courseRep);
-    ApiSync.syncKeyRemotely('courseRep', this.courseRep);
-    this.logAction(adminName, 'UPDATE_COURSE_REP', `Updated course representative details.`);
-    this.notify();
-  }
-
-  static addNote(note: Omit<CourseNote, 'id' | 'uploadDate'>, adminName: string): CourseNote {
-    const newNote: CourseNote = {
-      ...note,
-      id: 'note-' + Date.now(),
-      uploadDate: new Date().toISOString(),
-      uploadedBy: adminName
-    };
-    this.notes = [newNote, ...this.notes];
-    setLocal('notes', this.notes);
-    ApiSync.syncKeyRemotely('notes', this.notes);
-    this.logAction(adminName, 'UPLOAD_NOTE', `Uploaded note for ${note.courseCode}: Lecture ${note.lectureNumber} - ${note.topic}`);
-    this.broadcastNotification({
-      title: `New Note: ${note.courseCode}`,
-      message: `Lecture ${note.lectureNumber}: "${note.topic}" has been uploaded.`,
-      type: 'notes',
-      link: `/notes/${note.courseCode}`
-    });
-    this.notify();
-    return newNote;
-  }
-
-  static deleteNote(id: string, adminName: string) {
-    const note = this.notes.find((n) => n.id === id);
-    this.notes = this.notes.filter((n) => n.id !== id);
-    setLocal('notes', this.notes);
-    ApiSync.syncKeyRemotely('notes', this.notes);
-    if (note) {
-      this.logAction(adminName, 'DELETE_NOTE', `Deleted note ${note.courseCode}: Lecture ${note.lectureNumber}`);
+  // --- Confirmed Sequential Server-Verified Mutators ---
+  static async updateCourseRep(
+    updates: Partial<CourseRepresentative> & { photoBase64?: string; photoFileName?: string; mimeType?: string },
+    _adminName: string
+  ): Promise<MutationResult<CourseRepresentative>> {
+    const res = await ApiSync.updateCourseRepRemotely(updates);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to save Course Representative update.' };
+    }
+    if (res.record) {
+      this.courseRep = res.record;
+      setLocal('courseRep', this.courseRep);
     }
     this.notify();
+    await this.forceSync();
+    return { success: true, record: this.courseRep };
   }
 
-  static addTimetableEntry(entry: Omit<TimetableEntry, 'id'>, adminName: string): TimetableEntry {
-    const newEntry: TimetableEntry = {
-      ...entry,
-      id: 'tt-' + Date.now()
-    };
-    this.timetable = [...this.timetable, newEntry];
-    setLocal('timetable', this.timetable);
-    ApiSync.syncKeyRemotely('timetable', this.timetable);
-    this.logAction(adminName, 'ADD_TIMETABLE_CLASS', `Added ${entry.courseCode} on ${entry.dayOfWeek} at ${entry.startTime} (${entry.venue})`);
+  static async addNote(
+    note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string },
+    adminName: string
+  ): Promise<MutationResult<CourseNote>> {
+    const res = await ApiSync.uploadNoteRemotely({
+      courseCode: note.courseCode,
+      lectureNumber: note.lectureNumber,
+      topic: note.topic,
+      description: note.description,
+      fileName: note.fileName,
+      fileSize: note.fileSize,
+      fileBase64: note.fileBase64,
+      mimeType: note.mimeType,
+      uploadedBy: adminName,
+    });
+
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Server rejected lecture note upload.' };
+    }
+
+    const savedNote: CourseNote = res.record;
+    this.notes = [savedNote, ...this.notes.filter((n) => n.id !== savedNote.id)];
+    setLocal('notes', this.notes);
     this.broadcastNotification({
-      title: `Timetable Updated: ${entry.courseCode}`,
-      message: `${entry.courseCode} scheduled for ${entry.dayOfWeek} at ${entry.startTime} in ${entry.venue}.`,
+      title: `New Note: ${savedNote.courseCode}`,
+      message: `Lecture ${savedNote.lectureNumber}: "${savedNote.topic}" has been published.`,
+      type: 'notes',
+      link: `/notes/${savedNote.courseCode}`
+    });
+    this.notify();
+    await this.forceSync();
+    return { success: true, record: savedNote };
+  }
+
+  static async deleteNote(id: string, _adminName: string): Promise<MutationResult> {
+    const res = await ApiSync.deleteNoteRemotely(id);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to delete lecture note on server.' };
+    }
+    this.notes = this.notes.filter((n) => n.id !== id);
+    setLocal('notes', this.notes);
+    this.notify();
+    await this.forceSync();
+    return { success: true };
+  }
+
+  static async addTimetableEntry(entry: Omit<TimetableEntry, 'id'>, _adminName: string): Promise<MutationResult<TimetableEntry>> {
+    const res = await ApiSync.addTimetableClassRemotely(entry);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to save timetable class on server.' };
+    }
+    const saved: TimetableEntry = res.record;
+    this.timetable = [...this.timetable.filter((t) => t.id !== saved.id), saved];
+    setLocal('timetable', this.timetable);
+    this.broadcastNotification({
+      title: `Timetable Updated: ${saved.courseCode}`,
+      message: `${saved.courseCode} scheduled for ${saved.dayOfWeek} at ${saved.startTime} in ${saved.venue}.`,
       type: 'timetable',
       link: '/timetable'
     });
     this.notify();
-    return newEntry;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static editTimetableEntry(id: string, updates: Partial<TimetableEntry>, adminName: string) {
-    this.timetable = this.timetable.map((tt) => (tt.id === id ? { ...tt, ...updates } : tt));
+  static async editTimetableEntry(id: string, updates: Partial<TimetableEntry>, _adminName: string): Promise<MutationResult<TimetableEntry>> {
+    const res = await ApiSync.editTimetableClassRemotely(id, updates);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to update timetable class.' };
+    }
+    this.timetable = this.timetable.map((tt) => (tt.id === id ? (res.record || { ...tt, ...updates }) : tt));
     setLocal('timetable', this.timetable);
-    ApiSync.syncKeyRemotely('timetable', this.timetable);
-    this.logAction(adminName, 'EDIT_TIMETABLE_CLASS', `Edited timetable entry id: ${id}`);
     this.notify();
+    await this.forceSync();
+    return { success: true, record: res.record };
   }
 
-  static deleteTimetableEntry(id: string, adminName: string) {
+  static async deleteTimetableEntry(id: string, _adminName: string): Promise<MutationResult> {
+    const res = await ApiSync.deleteTimetableClassRemotely(id);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to delete timetable class.' };
+    }
     this.timetable = this.timetable.filter((tt) => tt.id !== id);
     setLocal('timetable', this.timetable);
-    ApiSync.syncKeyRemotely('timetable', this.timetable);
-    this.logAction(adminName, 'DELETE_TIMETABLE_CLASS', `Deleted timetable class id: ${id}`);
     this.notify();
+    await this.forceSync();
+    return { success: true };
   }
 
-  static updateVenue(courseCode: string, venueName: string, changeNotice: string, adminName: string) {
-    let found = false;
-    this.venues = this.venues.map((v) => {
-      if (v.courseCode === courseCode) {
-        found = true;
-        return {
-          ...v,
-          venueName,
-          isChanged: true,
-          changeNotice
-        };
-      }
-      return v;
-    });
-
-    if (!found) {
-      this.venues.push({
-        id: 'v-' + Date.now(),
-        courseCode,
-        courseName: courseCode,
-        venueName,
-        dayTime: 'Announced weekly',
-        isChanged: true,
-        changeNotice
-      });
+  static async updateVenue(courseCode: string, venueName: string, changeNotice: string, _adminName: string): Promise<MutationResult<LectureVenue>> {
+    const res = await ApiSync.updateVenueRemotely(courseCode, venueName, changeNotice);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to update lecture venue.' };
     }
-
+    this.venues = this.venues.map((v) =>
+      v.courseCode === courseCode ? (res.record || { ...v, venueName, isChanged: true, changeNotice }) : v
+    );
+    this.timetable = this.timetable.map((t) =>
+      t.courseCode === courseCode ? { ...t, venue: venueName } : t
+    );
     setLocal('venues', this.venues);
-    ApiSync.syncKeyRemotely('venues', this.venues);
-    this.logAction(adminName, 'UPDATE_VENUE', `Changed venue for ${courseCode} to ${venueName}`);
+    setLocal('timetable', this.timetable);
     this.broadcastNotification({
       title: `Venue Alert: ${courseCode}`,
       message: `Lecture venue changed to ${venueName}. ${changeNotice || ''}`,
@@ -704,152 +743,153 @@ export class MockStore {
       link: '/venues'
     });
     this.notify();
+    await this.forceSync();
+    return { success: true, record: res.record };
   }
 
-  static addAssignment(assign: Omit<Assignment, 'id' | 'createdAt'>, adminName: string): Assignment {
-    const newAssign: Assignment = {
-      ...assign,
-      id: 'assign-' + Date.now(),
-      createdAt: new Date().toISOString()
-    };
-    this.assignments = [newAssign, ...this.assignments];
+  static async addAssignment(assign: Omit<Assignment, 'id' | 'createdAt'>, _adminName: string): Promise<MutationResult<Assignment>> {
+    const res = await ApiSync.createAssignmentRemotely(assign);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to publish assignment on server.' };
+    }
+    const saved: Assignment = res.record;
+    this.assignments = [saved, ...this.assignments.filter((a) => a.id !== saved.id)];
     setLocal('assignments', this.assignments);
-    ApiSync.syncKeyRemotely('assignments', this.assignments);
-    this.logAction(adminName, 'CREATE_ASSIGNMENT', `Created assignment for ${assign.courseCode}: "${assign.title}"`);
     this.broadcastNotification({
-      title: `New Assignment: ${assign.courseCode}`,
-      message: `"${assign.title}" posted. Due: ${new Date(assign.dueDate).toLocaleDateString()}.`,
+      title: `New Assignment: ${saved.courseCode}`,
+      message: `"${saved.title}" posted. Due: ${new Date(saved.dueDate).toLocaleDateString()}.`,
       type: 'assignment',
       link: '/assignments'
     });
     this.notify();
-    return newAssign;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static deleteAssignment(id: string, adminName: string) {
+  static async deleteAssignment(id: string, _adminName: string): Promise<MutationResult> {
+    const res = await ApiSync.deleteAssignmentRemotely(id);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to delete assignment on server.' };
+    }
     this.assignments = this.assignments.filter((a) => a.id !== id);
     setLocal('assignments', this.assignments);
-    ApiSync.syncKeyRemotely('assignments', this.assignments);
-    this.logAction(adminName, 'DELETE_ASSIGNMENT', `Deleted assignment id ${id}`);
     this.notify();
+    await this.forceSync();
+    return { success: true };
   }
 
-  static submitAssignment(submission: Omit<AssignmentSubmission, 'id' | 'submittedAt'>): AssignmentSubmission {
-    const newSub: AssignmentSubmission = {
-      ...submission,
-      id: 'sub-' + Date.now(),
-      submittedAt: new Date().toISOString()
-    };
-    // Replace any previous submission by this student for this assignment
+  static async submitAssignment(submission: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }): Promise<MutationResult<AssignmentSubmission>> {
+    const res = await ApiSync.submitAssignmentRemotely(submission);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to submit assignment.' };
+    }
+    const saved: AssignmentSubmission = res.record;
     this.submissions = [
-      newSub,
+      saved,
       ...this.submissions.filter((s) => !(s.assignmentId === submission.assignmentId && s.studentId === submission.studentId))
     ];
     setLocal('submissions', this.submissions);
-    ApiSync.syncKeyRemotely('submissions', this.submissions);
     this.notify();
-    return newSub;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static gradeSubmission(id: string, grade: number, feedback: string, adminName: string) {
-    this.submissions = this.submissions.map((s) => (s.id === id ? { ...s, grade, feedback } : s));
+  static async gradeSubmission(id: string, grade: number, feedback: string, _adminName: string): Promise<MutationResult<AssignmentSubmission>> {
+    const res = await ApiSync.gradeSubmissionRemotely(id, grade, feedback);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to save grade.' };
+    }
+    this.submissions = this.submissions.map((s) => (s.id === id ? (res.record || { ...s, grade, feedback }) : s));
     setLocal('submissions', this.submissions);
-    ApiSync.syncKeyRemotely('submissions', this.submissions);
-    this.logAction(adminName, 'GRADE_SUBMISSION', `Graded submission id ${id} with score ${grade}`);
     this.notify();
+    await this.forceSync();
+    return { success: true, record: res.record };
   }
 
   // Payments (₦500 OPay Transfer)
-  static submitPayment(record: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>): PaymentRecord {
-    const newPay: PaymentRecord = {
-      ...record,
-      id: 'pay-' + Date.now(),
-      status: 'PENDING',
-      createdAt: new Date().toISOString()
-    };
-    this.payments = [newPay, ...this.payments];
+  static async submitPayment(record: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>): Promise<MutationResult<PaymentRecord>> {
+    const res = await ApiSync.submitPaymentRemotely(record);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to submit payment proof to server.' };
+    }
+    const saved: PaymentRecord = res.record;
+    this.payments = [saved, ...this.payments.filter((p) => p.id !== saved.id)];
     setLocal('payments', this.payments);
-    ApiSync.submitPaymentRemotely(newPay);
     this.notify();
-    return newPay;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static approvePayment(paymentId: string, adminName: string): PaymentRecord | null {
-    let approvedRecord: PaymentRecord | null = null;
+  static async approvePayment(paymentId: string, adminName: string): Promise<MutationResult<PaymentRecord>> {
+    const target = this.payments.find((p) => p.id === paymentId);
+    const ok = await ApiSync.updatePaymentStatusRemotely({
+      id: paymentId,
+      status: 'APPROVED',
+      approvedBy: adminName,
+      studentId: target?.studentId,
+      studentEmail: target?.studentEmail,
+    });
+    if (!ok) {
+      return { success: false, error: 'Server failed to approve payment.' };
+    }
+    let updatedRec: PaymentRecord | undefined;
     this.payments = this.payments.map((p) => {
       if (p.id === paymentId) {
-        approvedRecord = {
-          ...p,
-          status: 'APPROVED',
-          approvedBy: adminName,
-          approvedAt: new Date().toISOString()
-        };
-        return approvedRecord;
+        updatedRec = { ...p, status: 'APPROVED', approvedBy: adminName, approvedAt: new Date().toISOString() };
+        return updatedRec;
       }
       return p;
     });
-
-    if (approvedRecord) {
-      setLocal('payments', this.payments);
-      const rec = approvedRecord as PaymentRecord;
-      ApiSync.updatePaymentStatusRemotely({
-        id: paymentId,
-        status: 'APPROVED',
-        approvedBy: adminName,
-        studentId: rec.studentId
-      });
-      this.logAction(adminName, 'APPROVE_PAYMENT', `Approved ₦500 payment for ${rec.studentName} (${rec.matricNumber})`);
-      // Update registered profile in localStorage
-      this.updateStudentPaymentStatus(rec.studentId, 'APPROVED');
-      this.notify();
-    }
-    return approvedRecord;
+    setLocal('payments', this.payments);
+    if (target?.studentId) this.updateStudentPaymentStatus(target.studentId, 'APPROVED');
+    this.notify();
+    await this.forceSync();
+    return { success: true, record: updatedRec };
   }
 
-  static rejectPayment(paymentId: string, reason: string, adminName: string): PaymentRecord | null {
-    let rejectedRecord: PaymentRecord | null = null;
+  static async rejectPayment(paymentId: string, reason: string, _adminName: string): Promise<MutationResult<PaymentRecord>> {
+    const target = this.payments.find((p) => p.id === paymentId);
+    const ok = await ApiSync.updatePaymentStatusRemotely({
+      id: paymentId,
+      status: 'REJECTED',
+      rejectionReason: reason,
+      studentId: target?.studentId,
+      studentEmail: target?.studentEmail,
+    });
+    if (!ok) {
+      return { success: false, error: 'Server failed to reject payment.' };
+    }
+    let updatedRec: PaymentRecord | undefined;
     this.payments = this.payments.map((p) => {
       if (p.id === paymentId) {
-        rejectedRecord = {
-          ...p,
-          status: 'REJECTED',
-          rejectionReason: reason || 'Transaction could not be verified in OPay history.'
-        };
-        return rejectedRecord;
+        updatedRec = { ...p, status: 'REJECTED', rejectionReason: reason || 'Transaction could not be verified in OPay history.' };
+        return updatedRec;
       }
       return p;
     });
-
-    if (rejectedRecord) {
-      setLocal('payments', this.payments);
-      const rec = rejectedRecord as PaymentRecord;
-      ApiSync.updatePaymentStatusRemotely({
-        id: paymentId,
-        status: 'REJECTED',
-        rejectionReason: reason,
-        studentId: rec.studentId
-      });
-      this.logAction(adminName, 'REJECT_PAYMENT', `Rejected payment for ${rec.studentName}. Reason: ${reason}`);
-      this.updateStudentPaymentStatus(rec.studentId, 'REJECTED');
-      this.notify();
-    }
-    return rejectedRecord;
+    setLocal('payments', this.payments);
+    if (target?.studentId) this.updateStudentPaymentStatus(target.studentId, 'REJECTED');
+    this.notify();
+    await this.forceSync();
+    return { success: true, record: updatedRec };
   }
 
-  static setUserCourseAccess(studentId: string, status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED', adminName: string) {
+  static async setUserCourseAccess(studentId: string, status: 'APPROVED' | 'UNPAID' | 'PENDING' | 'REJECTED', _adminName: string): Promise<MutationResult> {
+    const ok = await ApiSync.updateUserAccessRemotely(studentId, status);
+    if (!ok) {
+      return { success: false, error: 'Failed to update student course access on server.' };
+    }
     this.updateStudentPaymentStatus(studentId, status);
-    ApiSync.updateUserAccessRemotely(studentId, status);
-    this.logAction(adminName, 'SET_USER_ACCESS', `Admin ${adminName} updated course note access to ${status} for student ${studentId}.`);
     this.notify();
+    await this.forceSync();
+    return { success: true };
   }
 
-  // Update profile payment status in registered users list
   private static updateStudentPaymentStatus(studentId: string, status: 'APPROVED' | 'REJECTED' | 'PENDING' | 'UNPAID') {
     const users = getLocal<UserProfile[]>('registered_users', []);
     const updated = users.map((u) => (u.id === studentId ? { ...u, paymentStatus: status as any } : u));
     setLocal('registered_users', updated);
 
-    // Also update current active session if matching
     const current = getLocal<UserProfile | null>('current_user', null);
     if (current && current.id === studentId) {
       current.paymentStatus = status as any;
@@ -858,25 +898,27 @@ export class MockStore {
   }
 
   // Complaints & Customer Service
-  static submitComplaint(complaint: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>): Complaint {
-    const newComp: Complaint = {
-      ...complaint,
-      id: 'comp-' + Date.now(),
-      status: 'OPEN',
-      createdAt: new Date().toISOString(),
-      responses: []
-    };
-    this.complaints = [newComp, ...this.complaints];
+  static async submitComplaint(complaint: Omit<Complaint, 'id' | 'status' | 'createdAt' | 'responses'>): Promise<MutationResult<Complaint>> {
+    const res = await ApiSync.submitComplaintRemotely(complaint);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to submit support ticket.' };
+    }
+    const saved: Complaint = res.record;
+    this.complaints = [saved, ...this.complaints.filter((c) => c.id !== saved.id)];
     setLocal('complaints', this.complaints);
-    ApiSync.syncKeyRemotely('complaints', this.complaints);
     this.notify();
-    return newComp;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static respondToComplaint(complaintId: string, responseText: string, adminName: string) {
+  static async respondToComplaint(complaintId: string, responseText: string, adminName: string): Promise<MutationResult<Complaint>> {
+    const res = await ApiSync.replyComplaintRemotely(complaintId, responseText);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to send complaint reply.' };
+    }
     this.complaints = this.complaints.map((c) => {
       if (c.id === complaintId) {
-        return {
+        return res.record || {
           ...c,
           status: 'IN_PROGRESS' as const,
           responses: [
@@ -895,46 +937,53 @@ export class MockStore {
       return c;
     });
     setLocal('complaints', this.complaints);
-    ApiSync.syncKeyRemotely('complaints', this.complaints);
-    this.logAction(adminName, 'REPLY_COMPLAINT', `Replied to complaint ${complaintId}`);
     this.notify();
+    await this.forceSync();
+    return { success: true, record: res.record };
   }
 
-  static updateComplaintStatus(complaintId: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED', adminName: string) {
+  static async updateComplaintStatus(complaintId: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED', _adminName: string): Promise<MutationResult<Complaint>> {
+    const res = await ApiSync.updateComplaintStatusRemotely(complaintId, status);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to update complaint status.' };
+    }
     this.complaints = this.complaints.map((c) => (c.id === complaintId ? { ...c, status } : c));
     setLocal('complaints', this.complaints);
-    ApiSync.syncKeyRemotely('complaints', this.complaints);
-    this.logAction(adminName, 'UPDATE_COMPLAINT_STATUS', `Set complaint ${complaintId} status to ${status}`);
     this.notify();
+    await this.forceSync();
+    return { success: true, record: res.record };
   }
 
   // Announcements
-  static addAnnouncement(ann: Omit<Announcement, 'id' | 'createdAt'>, adminName: string): Announcement {
-    const newAnn: Announcement = {
-      ...ann,
-      id: 'ann-' + Date.now(),
-      createdAt: new Date().toISOString()
-    };
-    this.announcements = [newAnn, ...this.announcements];
+  static async addAnnouncement(ann: Omit<Announcement, 'id' | 'createdAt'>, _adminName: string): Promise<MutationResult<Announcement>> {
+    const res = await ApiSync.publishAnnouncementRemotely(ann);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to publish announcement on server.' };
+    }
+    const saved: Announcement = res.record;
+    this.announcements = [saved, ...this.announcements.filter((a) => a.id !== saved.id)];
     setLocal('announcements', this.announcements);
-    ApiSync.syncKeyRemotely('announcements', this.announcements);
-    this.logAction(adminName, 'PUBLISH_ANNOUNCEMENT', `Published announcement: "${ann.title}"`);
     this.broadcastNotification({
-      title: `Announcement: ${ann.title}`,
-      message: ann.content.substring(0, 100) + '...',
+      title: `Announcement: ${saved.title}`,
+      message: saved.content.substring(0, 100) + '...',
       type: 'system',
       link: '/dashboard'
     });
     this.notify();
-    return newAnn;
+    await this.forceSync();
+    return { success: true, record: saved };
   }
 
-  static deleteAnnouncement(id: string, adminName: string) {
+  static async deleteAnnouncement(id: string, _adminName: string): Promise<MutationResult> {
+    const res = await ApiSync.deleteAnnouncementRemotely(id);
+    if (!res.success) {
+      return { success: false, error: res.error || 'Failed to delete announcement on server.' };
+    }
     this.announcements = this.announcements.filter((a) => a.id !== id);
     setLocal('announcements', this.announcements);
-    ApiSync.syncKeyRemotely('announcements', this.announcements);
-    this.logAction(adminName, 'DELETE_ANNOUNCEMENT', `Deleted announcement id ${id}`);
     this.notify();
+    await this.forceSync();
+    return { success: true };
   }
 
   // Notifications

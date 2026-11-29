@@ -1,14 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, PaymentStatus, UserRole } from '../types';
+import { UserProfile, PaymentStatus } from '../types';
 import { EmailService } from '../lib/emailService';
 import { ApiSync } from '../lib/apiSync';
+import { MockStore } from '../lib/mockStore';
 
 // ============================================================
-// IMPORTANT: We deliberately do NOT import or use Supabase Auth
-// for registration or OTP verification. Supabase Auth always
-// sends its own confirmation LINK email which breaks our
-// custom 6-digit OTP flow. All auth is handled by our own
-// system (custom OTP → localStorage accounts).
+// IMPORTANT: Custom Email OTP Auth + Server HMAC Token Session
+// Strictly rejects unverified accounts & zombie tokenless sessions.
 // ============================================================
 
 export const ADMIN_EMAIL = 'divineinyang636@gmail.com';
@@ -22,22 +20,31 @@ interface AuthContextType {
   user: UserProfile | null;
   isAdmin: boolean;
   isLoading: boolean;
+  sessionNotice: string | null;
+  clearSessionNotice: () => void;
   registeredUsers: UserProfile[];
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  sendRegistrationOtp: (email: string, fullName: string, matricNumber: string) => Promise<{ success: boolean; delivered?: boolean; error?: string }>;
+  sendRegistrationOtp: (
+    email: string,
+    fullName: string,
+    matricNumber: string
+  ) => Promise<{ success: boolean; delivered?: boolean; error?: string }>;
   verifyRegistrationOtp: (email: string, otp: string, password: string) => Promise<{ success: boolean; error?: string }>;
   sendForgotPasswordOtp: (email: string) => Promise<{ success: boolean; delivered?: boolean; error?: string }>;
   resetPasswordWithOtp: (email: string, otp: string, newPass: string) => Promise<{ success: boolean; error?: string }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
+  markPaymentPending: () => void;
   getOtpInfo: (email: string) => { code?: string; expiresAt?: number; delivered?: boolean } | null;
-  updateProfile: (updates: Partial<UserProfile>) => void;
-  banUser: (studentId: string, reason?: string) => Promise<void>;
-  unbanUser: (studentId: string) => Promise<void>;
+  updateProfile: (
+    updates: Partial<UserProfile> & { avatarBase64?: string; avatarFileName?: string; mimeType?: string }
+  ) => Promise<{ success: boolean; error?: string }>;
+  banUser: (studentId: string, reason?: string) => Promise<{ success: boolean; error?: string }>;
+  unbanUser: (studentId: string) => Promise<{ success: boolean; error?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Initial registered admin account
 const DEFAULT_USERS: UserProfile[] = [
   {
     id: 'user-admin-divine',
@@ -48,23 +55,25 @@ const DEFAULT_USERS: UserProfile[] = [
     isEmailVerified: true,
     paymentStatus: 'APPROVED',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-    createdAt: '2026-11-01T08:00:00Z'
-  }
+    createdAt: '2026-11-01T08:00:00Z',
+  },
 ];
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
-  // OTP store persisted in sessionStorage so it survives mobile browser switches
-  const [otpStore, setOtpStore] = useState<Record<string, { code: string; expiresAt: number; delivered?: boolean; meta?: any }>>(() => {
-    try {
-      const saved = sessionStorage.getItem('unical_hub_otp_store');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return {};
-  });
+  const [otpStore, setOtpStore] = useState<Record<string, { code: string; expiresAt: number; delivered?: boolean; meta?: any }>>(
+    () => {
+      try {
+        const saved = sessionStorage.getItem('unical_hub_otp_store');
+        if (saved) return JSON.parse(saved);
+      } catch {}
+      return {};
+    }
+  );
 
   const saveOtpStore = (newStore: Record<string, { code: string; expiresAt: number; delivered?: boolean; meta?: any }>) => {
     setOtpStore(newStore);
@@ -73,7 +82,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   };
 
-  // Password store for registered accounts (hashed-ish via localStorage)
   const getPasswordStore = (): Record<string, string> => {
     try {
       const raw = localStorage.getItem('unical_hub_passwords');
@@ -93,67 +101,72 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return list.filter((u) => {
       if (!u || !u.email) return false;
       const em = u.email.trim().toLowerCase();
-      if (
-        em === 'emeka@example.com' ||
-        em === 'blessing@example.com' ||
-        u.id === 'student-emeka' ||
-        u.id === 'student-blessing'
-      ) {
-        return false;
-      }
-      return true;
+      return (
+        em !== 'emeka@example.com' &&
+        em !== 'blessing@example.com' &&
+        u.id !== 'student-emeka' &&
+        u.id !== 'student-blessing'
+      );
     });
   };
 
   const syncRemoteUsers = async () => {
     try {
       const hub = await ApiSync.fetchHubState();
-      const localRaw = localStorage.getItem('unical_hub_registered_users');
-      let localUsers: UserProfile[] = [];
-      try {
-        if (localRaw) localUsers = JSON.parse(localRaw);
-      } catch {}
+      if (!hub) return;
 
-      const remoteUsers: UserProfile[] = (hub && Array.isArray(hub.users)) ? hub.users : [];
-
-      // Combine both sources by unique email so no registered student is EVER lost
-      const userMap = new Map<string, UserProfile>();
-      userMap.set(ADMIN_EMAIL, DEFAULT_USERS[0]);
-
-      for (const u of localUsers) {
-        if (u && u.email) {
-          userMap.set(u.email.trim().toLowerCase(), u);
-        }
-      }
-
-      for (const u of remoteUsers) {
-        if (u && u.email) {
-          const em = u.email.trim().toLowerCase();
-          const existing = userMap.get(em);
-          userMap.set(em, { ...existing, ...u });
-        }
-      }
-
-      const combined = sanitizeUsers(Array.from(userMap.values()));
-      setRegisteredUsers(combined);
-      localStorage.setItem('unical_hub_registered_users', JSON.stringify(combined));
-
-      // Push merged list to central cloud if local had more users
-      if (combined.length > remoteUsers.length) {
-        ApiSync.syncKeyRemotely('users', combined);
-      }
-
-      // Update active session if payment status changed or user was banned remotely
       const activeSessionRaw = localStorage.getItem('unical_hub_current_user');
-      if (activeSessionRaw) {
-        const cur = JSON.parse(activeSessionRaw);
-        const match = combined.find((u) => u.id === cur.id || u.email.toLowerCase() === cur.email?.toLowerCase());
+      const cur: UserProfile | null = activeSessionRaw ? JSON.parse(activeSessionRaw) : null;
+
+      // Prevent zombie tokenless sessions that would fail server mutations silently
+      if (!hub._authenticated) {
+        if (cur && ApiSync.getAuthToken()) {
+          ApiSync.setAuthToken(null);
+          setUser(null);
+          localStorage.removeItem('unical_hub_current_user');
+          MockStore.clearPersonalDataOnLogout();
+          setSessionNotice('Your session expired. Please sign in again to continue.');
+        }
+        return;
+      }
+
+      if (!Array.isArray(hub.users)) return;
+
+      const isCurAdmin = Boolean(cur && cur.email?.trim().toLowerCase() === ADMIN_EMAIL);
+      const remoteUsers: UserProfile[] = sanitizeUsers(hub.users);
+
+      if (isCurAdmin) {
+        setRegisteredUsers(remoteUsers);
+        localStorage.setItem('unical_hub_registered_users', JSON.stringify(remoteUsers));
+      } else if (cur) {
+        const updatedList = sanitizeUsers(
+          remoteUsers.filter((u) => u.id === cur.id || u.email.toLowerCase() === cur.email?.toLowerCase())
+        );
+        setRegisteredUsers(updatedList);
+      }
+
+      if (cur) {
+        const match = remoteUsers.find((u) => u.id === cur.id || u.email.toLowerCase() === cur.email?.toLowerCase());
         if (match) {
           if (match.isBanned && cur.role !== 'admin') {
+            ApiSync.setAuthToken(null);
             setUser(null);
             localStorage.removeItem('unical_hub_current_user');
-          } else if (match.paymentStatus !== cur.paymentStatus || match.isBanned !== cur.isBanned) {
-            const updatedCur = { ...cur, paymentStatus: match.paymentStatus, isBanned: match.isBanned };
+            MockStore.clearPersonalDataOnLogout();
+            setSessionNotice(`Account suspended (${match.banReason || 'Contact administrator'}).`);
+          } else if (
+            match.paymentStatus !== cur.paymentStatus ||
+            match.isBanned !== cur.isBanned ||
+            match.fullName !== cur.fullName ||
+            match.avatarUrl !== cur.avatarUrl
+          ) {
+            const updatedCur = {
+              ...cur,
+              fullName: match.fullName,
+              avatarUrl: match.avatarUrl,
+              paymentStatus: match.paymentStatus,
+              isBanned: match.isBanned,
+            };
             if (updatedCur.email.toLowerCase() === ADMIN_EMAIL) updatedCur.role = 'admin';
             setUser(updatedCur);
             localStorage.setItem('unical_hub_current_user', JSON.stringify(updatedCur));
@@ -177,9 +190,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRegisteredUsers(usersList);
 
       const activeSessionRaw = localStorage.getItem('unical_hub_current_user');
-      if (activeSessionRaw) {
+      const token = ApiSync.getAuthToken();
+      if (activeSessionRaw && token) {
         const parsed = JSON.parse(activeSessionRaw);
-        // STRICT ROLE ENFORCEMENT: Only divineinyang636@gmail.com can ever be admin
         if (parsed.email && parsed.email.trim().toLowerCase() === ADMIN_EMAIL) {
           parsed.role = 'admin';
         } else {
@@ -187,6 +200,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setUser(parsed);
       } else {
+        if (activeSessionRaw && !token) {
+          localStorage.removeItem('unical_hub_current_user');
+          setSessionNotice('Please sign in again to activate secure server synchronization.');
+        }
         setUser(null);
       }
     } catch (e) {
@@ -196,28 +213,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(false);
     }
 
-    // Trigger cloud user sync
     syncRemoteUsers();
-
-    // Background user synchronization every 25 seconds
-    const interval = setInterval(syncRemoteUsers, 25000);
+    const interval = setInterval(syncRemoteUsers, 15000);
     return () => clearInterval(interval);
   }, []);
 
-  // ── LOGIN (email + password, fully custom — no Supabase Auth) ──────────────
   const login = async (email: string, pass: string): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
       const isTryingAdmin = normalizedEmail === ADMIN_EMAIL;
 
-      // 1. Authoritative server-side authentication & token issue
       const serverLogin = await ApiSync.login(normalizedEmail, pass);
       if (serverLogin.success && serverLogin.user) {
         const authedUser: UserProfile = {
           ...serverLogin.user,
           role: isTryingAdmin ? 'admin' : 'student',
         };
+        setSessionNotice(null);
         setUser(authedUser);
         localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
         savePassword(normalizedEmail, pass);
@@ -225,60 +238,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true };
       }
 
-      // If server explicitly reported an authentication failure or suspension, propagate it
-      if (serverLogin && serverLogin.error && !serverLogin.error.includes('Network error') && !serverLogin.error.includes('Failed to fetch')) {
+      if (
+        serverLogin &&
+        serverLogin.error &&
+        !serverLogin.error.includes('Network error') &&
+        !serverLogin.error.includes('Failed to fetch')
+      ) {
         return { success: false, error: serverLogin.error };
       }
 
-      // 2. Offline / local fallback check
-      let existing = registeredUsers.find((u) => u.email.toLowerCase() === normalizedEmail);
-
-      // Admin fallback if not in list yet
-      if (!existing && isTryingAdmin) {
-        existing = { ...DEFAULT_USERS[0] };
-      }
-
-      if (!existing) {
-        return { success: false, error: 'No student account found with this email. Please register first.' };
-      }
-
-      // Check if student account is banned / suspended
-      if (existing.isBanned && !isTryingAdmin) {
-        return {
-          success: false,
-          error: `Your student account has been suspended by the Course Representative${existing.banReason ? ` (${existing.banReason})` : ''}. Please contact administrator divineinyang636@gmail.com.`
-        };
-      }
-
-      // Password check for non-admin students
-      if (!isTryingAdmin) {
-        const passwords = getPasswordStore();
-        const stored = passwords[normalizedEmail];
-        if (stored && stored !== pass) {
-          return { success: false, error: 'Incorrect password. Please try again.' };
-        }
-      }
-
-      // Record login activity
-      const loginTime = new Date().toISOString();
-      const authedUser: UserProfile = {
-        ...existing,
-        role: isTryingAdmin ? 'admin' : 'student',
-        lastLoginAt: loginTime,
-        loginCount: (existing.loginCount || 0) + 1,
+      return {
+        success: false,
+        error: serverLogin?.error || 'Could not reach authentication server. Check your internet connection.',
       };
-
-      setUser(authedUser);
-      localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
-
-      // Update in registered users list
-      const updatedList = registeredUsers.map((u) => u.email.toLowerCase() === normalizedEmail ? authedUser : u);
-      setRegisteredUsers(updatedList);
-      localStorage.setItem('unical_hub_registered_users', JSON.stringify(updatedList));
-
-      // Record login in central cloud database
-      ApiSync.recordUserLogin(normalizedEmail);
-      return { success: true };
     } catch (err: any) {
       return { success: false, error: err.message || 'Login failed.' };
     } finally {
@@ -290,9 +262,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ApiSync.setAuthToken(null);
     setUser(null);
     localStorage.removeItem('unical_hub_current_user');
+    MockStore.clearPersonalDataOnLogout();
   };
 
-  const banUser = async (studentId: string, reason?: string) => {
+  const banUser = async (studentId: string, reason?: string): Promise<{ success: boolean; error?: string }> => {
+    const target = registeredUsers.find((u) => u.id === studentId);
+    const ok = await ApiSync.updateUserBanStatus(studentId, true, reason, target?.email);
+    if (!ok) {
+      return { success: false, error: 'Failed to suspend user on server.' };
+    }
+
     const updated = registeredUsers.map((u) => {
       if (u.id === studentId && u.role !== 'admin') {
         return {
@@ -307,16 +286,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setRegisteredUsers(updated);
     localStorage.setItem('unical_hub_registered_users', JSON.stringify(updated));
 
-    // If current session is this student, log them out
     if (user && user.id === studentId && user.role !== 'admin') {
       logout();
     }
-
-    const target = registeredUsers.find((u) => u.id === studentId);
-    await ApiSync.updateUserBanStatus(studentId, true, reason, target?.email);
+    return { success: true };
   };
 
-  const unbanUser = async (studentId: string) => {
+  const unbanUser = async (studentId: string): Promise<{ success: boolean; error?: string }> => {
+    const target = registeredUsers.find((u) => u.id === studentId);
+    const ok = await ApiSync.updateUserBanStatus(studentId, false, undefined, target?.email);
+    if (!ok) {
+      return { success: false, error: 'Failed to lift user suspension on server.' };
+    }
+
     const updated = registeredUsers.map((u) => {
       if (u.id === studentId) {
         return {
@@ -330,15 +312,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     setRegisteredUsers(updated);
     localStorage.setItem('unical_hub_registered_users', JSON.stringify(updated));
-
-    const target = registeredUsers.find((u) => u.id === studentId);
-    await ApiSync.updateUserBanStatus(studentId, false, undefined, target?.email);
+    return { success: true };
   };
 
-  // ── STEP 1: Send 6-digit registration OTP ─────────────────────────────────
-  // We NEVER call supabase.auth.signUp() here or anywhere during OTP flows.
-  // Supabase Auth always fires its own link-based confirmation email which
-  // blocks our custom code flow. All registration is fully self-contained.
   const sendRegistrationOtp = async (
     email: string,
     fullName: string,
@@ -346,7 +322,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ): Promise<{ success: boolean; delivered?: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Block duplicate registrations
+    const existsCheck = await ApiSync.pushUpdate('CHECK_USER_EXISTS', { email: normalizedEmail, matricNumber });
+    if (existsCheck?.success && (existsCheck as any).exists) {
+      return { success: false, error: 'An account with this email or matriculation number already exists. Please log in.' };
+    }
+
     const exists = registeredUsers.some(
       (u) =>
         u.email.toLowerCase() === normalizedEmail ||
@@ -356,44 +336,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'An account with this email or matriculation number already exists. Please log in.' };
     }
 
-    // Preserve name/matric from prior attempt if resending
     const finalFullName =
-      fullName && fullName !== 'Student'
-        ? fullName
-        : otpStore[normalizedEmail]?.meta?.fullName || fullName;
+      fullName && fullName !== 'Student' ? fullName : otpStore[normalizedEmail]?.meta?.fullName || fullName;
     const finalMatricNumber =
       matricNumber && !matricNumber.startsWith('23/095144')
         ? matricNumber
         : otpStore[normalizedEmail]?.meta?.matricNumber || matricNumber;
 
-    // Cryptographically secure 6-digit code
     const array = new Uint32Array(1);
     window.crypto.getRandomValues(array);
     const code = (100000 + (array[0] % 900000)).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000; // 5-minute window
+    const expiresAt = Date.now() + 5 * 60 * 1000;
 
-    // Dispatch real email via serverless Netlify function
     const dispatchResult = await EmailService.dispatchOtpEmail({
       to: normalizedEmail,
       fullName: finalFullName.trim(),
+      matricNumber: finalMatricNumber.trim().toUpperCase(),
       type: 'REGISTRATION_OTP',
       code,
     });
+
+    if (!dispatchResult.delivered) {
+      return {
+        success: false,
+        delivered: false,
+        error:
+          dispatchResult.error ||
+          'Verification email could not be delivered. Please verify your email address or contact the Course Representative.',
+      };
+    }
 
     saveOtpStore({
       ...otpStore,
       [normalizedEmail]: {
         code,
         expiresAt,
-        delivered: dispatchResult.delivered,
+        delivered: true,
         meta: { fullName: finalFullName, matricNumber: finalMatricNumber },
       },
     });
 
-    return { success: true, delivered: dispatchResult.delivered };
+    return { success: true, delivered: true };
   };
 
-  // ── STEP 2: Verify 6-digit code and complete registration ──────────────────
   const verifyRegistrationOtp = async (
     email: string,
     otp: string,
@@ -414,7 +399,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Invalid verification code. Please check your email and try again.' };
     }
 
-    // Attempt server registration first to get authoritative token
     const serverReg = await ApiSync.registerUser({
       email: normalizedEmail,
       otp: otp.trim(),
@@ -423,34 +407,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       matricNumber: record.meta?.matricNumber,
     });
 
-    // Create the student account — role is ALWAYS 'student', never 'admin'
-    const newUser: UserProfile = serverReg?.user || {
-      id: 'student-' + Date.now(),
-      email: normalizedEmail,
-      fullName: record.meta?.fullName || 'Student',
-      matricNumber: record.meta?.matricNumber || '23/095144' + Math.floor(100 + Math.random() * 900),
-      role: 'student',
-      isEmailVerified: true,
-      paymentStatus: 'UNPAID',
-      createdAt: new Date().toISOString(),
-    };
+    if (!serverReg || !serverReg.success || !serverReg.user) {
+      return {
+        success: false,
+        error: serverReg?.error || 'Server registration verification failed. Please request a new code.',
+      };
+    }
 
-    // Save account and password
+    const newUser: UserProfile = serverReg.user;
     const updated = [newUser, ...registeredUsers];
     setRegisteredUsers(updated);
     localStorage.setItem('unical_hub_registered_users', JSON.stringify(updated));
     savePassword(normalizedEmail, password);
 
-    // Sync newly registered student to central database immediately
-    if (!serverReg?.success) {
-      ApiSync.registerUserRemotely(newUser);
-    }
-
-    // Log the student in immediately
+    setSessionNotice(null);
     setUser(newUser);
     localStorage.setItem('unical_hub_current_user', JSON.stringify(newUser));
 
-    // Clear used OTP
     const nextOtpStore = { ...otpStore };
     delete nextOtpStore[normalizedEmail];
     saveOtpStore(nextOtpStore);
@@ -458,12 +431,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
-  // ── Forgot password: Send 6-digit recovery code ───────────────────────────
-  const sendForgotPasswordOtp = async (email: string): Promise<{ success: boolean; delivered?: boolean; error?: string }> => {
+  const sendForgotPasswordOtp = async (
+    email: string
+  ): Promise<{ success: boolean; delivered?: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
-    const userExists = registeredUsers.find((u) => u.email.toLowerCase() === normalizedEmail);
+    const localMatch = registeredUsers.find((u) => u.email.toLowerCase() === normalizedEmail);
+    let accountExists = Boolean(localMatch);
+    if (!accountExists) {
+      const check = await ApiSync.pushUpdate('CHECK_USER_EXISTS', { email: normalizedEmail });
+      accountExists = Boolean(check?.success && (check as any).emailMatch);
+    }
 
-    if (!userExists) {
+    if (!accountExists) {
       return { success: false, error: 'No account is registered with this email address.' };
     }
 
@@ -474,30 +453,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const dispatchResult = await EmailService.dispatchOtpEmail({
       to: normalizedEmail,
-      fullName: userExists.fullName,
+      fullName: localMatch?.fullName || 'Student',
       type: 'PASSWORD_RESET_OTP',
       code,
     });
+
+    if (!dispatchResult.delivered) {
+      return {
+        success: false,
+        delivered: false,
+        error:
+          dispatchResult.error ||
+          'Password reset email could not be delivered. Please contact Course Representative Divine.',
+      };
+    }
 
     saveOtpStore({
       ...otpStore,
       ['reset_' + normalizedEmail]: {
         code,
         expiresAt,
-        delivered: dispatchResult.delivered,
+        delivered: true,
       },
     });
 
-    return { success: true, delivered: dispatchResult.delivered };
+    return { success: true, delivered: true };
   };
 
-  // Helper to read OTP status for verification screens
   const getOtpInfo = (email: string) => {
     const normalizedEmail = email.trim().toLowerCase();
     return otpStore[normalizedEmail] || otpStore['reset_' + normalizedEmail] || null;
   };
 
-  // ── Verify recovery code and update password ──────────────────────────────
   const resetPasswordWithOtp = async (
     email: string,
     otp: string,
@@ -518,9 +505,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Incorrect recovery code. Please check your email and try again.' };
     }
 
-    // Update the stored password
+    const serverRes = await ApiSync.resetPassword({ email: normalizedEmail, otp: otp.trim(), newPassword: newPass });
+    if (!serverRes || !serverRes.success) {
+      return { success: false, error: serverRes?.error || 'Failed to reset password on server.' };
+    }
     savePassword(normalizedEmail, newPass);
-    ApiSync.resetPassword({ email: normalizedEmail, otp: otp.trim(), newPassword: newPass });
 
     const nextOtpStore = { ...otpStore };
     delete nextOtpStore['reset_' + normalizedEmail];
@@ -529,18 +518,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
-  const updateProfile = (updates: Partial<UserProfile>) => {
-    if (!user) return;
-    const updated = { ...user, ...updates };
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Not signed in.' };
+    const res = await ApiSync.changePasswordRemotely(currentPassword, newPassword);
+    if (!res || !res.success) {
+      return { success: false, error: res?.error || 'Could not update password on server.' };
+    }
+    savePassword(user.email.trim().toLowerCase(), newPassword);
+    return { success: true };
+  };
+
+  const markPaymentPending = () => {
+    if (!user || user.paymentStatus === 'APPROVED') return;
+    const updated = { ...user, paymentStatus: 'PENDING' as PaymentStatus };
+    setUser(updated);
+    localStorage.setItem('unical_hub_current_user', JSON.stringify(updated));
+  };
+
+  const updateProfile = async (
+    updates: Partial<UserProfile> & { avatarBase64?: string; avatarFileName?: string; mimeType?: string }
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Not signed in.' };
+
+    const res = await ApiSync.updateOwnProfileRemotely({
+      fullName: updates.fullName,
+      avatarUrl: updates.avatarUrl,
+      avatarBase64: updates.avatarBase64,
+      avatarFileName: updates.avatarFileName,
+      mimeType: updates.mimeType,
+    });
+
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to save profile changes on server.' };
+    }
+
+    const updated: UserProfile = {
+      ...user,
+      fullName: res.record.fullName,
+      avatarUrl: res.record.avatarUrl,
+    };
     setUser(updated);
     localStorage.setItem('unical_hub_current_user', JSON.stringify(updated));
 
     const all = registeredUsers.map((u) => (u.id === user.id ? updated : u));
     setRegisteredUsers(all);
     localStorage.setItem('unical_hub_registered_users', JSON.stringify(all));
-
-    // Sync profile updates (such as uploaded avatar) to cloud
-    ApiSync.registerUserRemotely(updated);
+    return { success: true };
   };
 
   const isAdmin = isAdminUser(user);
@@ -551,6 +577,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         isAdmin,
         isLoading,
+        sessionNotice,
+        clearSessionNotice: () => setSessionNotice(null),
         registeredUsers,
         login,
         logout,
@@ -558,6 +586,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         verifyRegistrationOtp,
         sendForgotPasswordOtp,
         resetPasswordWithOtp,
+        changePassword,
+        markPaymentPending,
         getOtpInfo,
         updateProfile,
         banUser,

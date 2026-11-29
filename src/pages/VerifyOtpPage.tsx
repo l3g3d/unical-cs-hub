@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { MailCheck, CheckCircle2, AlertCircle, Loader2, RefreshCw, KeyRound } from 'lucide-react';
+import { MailCheck, CheckCircle2, AlertCircle, Loader2, RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface Props {
   email: string;
@@ -18,7 +18,6 @@ export const VerifyOtpPage: React.FC<Props> = ({
   const { verifyRegistrationOtp, sendRegistrationOtp, getOtpInfo } = useAuth();
   const otpInfo = getOtpInfo(email);
   const isDelivered = otpInfo?.delivered === true;
-  const pendingCode = otpInfo?.code;
 
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -95,90 +94,90 @@ export const VerifyOtpPage: React.FC<Props> = ({
     try {
       const res = await sendRegistrationOtp(email, 'Student', '23/095144');
       if (res.success) {
-        setTimeLeft(300); // Reset to 5 mins
-        setResendCooldown(60); // 60s cooldown
+        setTimeLeft(300);
+        setResendCooldown(60);
         setAttempts(0);
       } else {
-        setError(res.error || 'Failed to resend code.');
+        setError(res.error || 'Failed to resend verification email via Brevo.');
       }
     } catch {
-      setError('Failed to resend code.');
+      setError('Failed to resend verification code.');
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="w-14 h-14 rounded-2xl bg-royal-600 flex items-center justify-center text-white mx-auto shadow-card">
+        <div className="w-16 h-16 rounded-[22px] bg-royal-600 flex items-center justify-center text-white mx-auto shadow-ios">
           <MailCheck className="w-8 h-8" />
         </div>
-        <h2 className="mt-4 text-2xl font-extrabold text-navy-950 tracking-tight">
+        <h2 className="mt-4 text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
           Verify Your Email Address
         </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          A six-digit verification OTP was sent to <span className="font-semibold text-slate-800">{email}</span>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Enter the 6-digit OTP for <span className="font-semibold text-slate-800 dark:text-slate-200">{email}</span>
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 sm:px-10 shadow-card rounded-2xl border border-slate-200">
-          {/* Email Dispatched Status Badge */}
+      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="ios-surface py-7 px-6 sm:px-9">
           {isDelivered ? (
-            <div className="mb-5 p-3.5 rounded-xl bg-royal-50/80 border border-royal-200/80 text-xs text-royal-950 flex items-start gap-3">
-              <MailCheck className="w-5 h-5 text-royal-600 flex-shrink-0 mt-0.5" />
+            <div className="mb-5 p-3.5 rounded-2xl bg-royal-50/80 dark:bg-royal-950/40 border border-royal-200/80 dark:border-royal-800/50 text-xs text-royal-950 dark:text-royal-100 flex items-start gap-3">
+              <MailCheck className="w-5 h-5 text-royal-600 dark:text-royal-400 flex-shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-royal-950 mb-0.5">Verification Code Dispatched via Email</div>
-                <p className="text-slate-600 leading-relaxed text-[11px]">
-                  A 6-digit one-time verification code has been dispatched to <strong>{email}</strong>. Please check your inbox (and your Spam or Junk folder).
+                <div className="font-bold mb-0.5">Verification Code Dispatched via Brevo</div>
+                <p className="text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+                  A 6-digit one-time verification code was dispatched to <strong>{email}</strong>. Please check your inbox and Spam/Junk folder.
                 </p>
               </div>
             </div>
           ) : (
-            <div className="mb-5 p-3.5 rounded-xl bg-royal-50/80 border border-royal-200/80 text-xs text-royal-950 flex items-start gap-3">
-              <MailCheck className="w-5 h-5 text-royal-600 flex-shrink-0 mt-0.5" />
+            <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold text-royal-950 mb-0.5">Verification Code Sent</div>
-                <p className="text-slate-600 leading-relaxed text-[11px]">
-                  A 6-digit one-time verification code has been sent to <strong>{email}</strong>. Check your inbox and spam folder. If it hasn't dropped, please wait a moment or click <strong>Resend Code</strong> below.
+                <div className="font-bold mb-0.5">Email Delivery Not Confirmed</div>
+                <p className="leading-relaxed text-[11px] opacity-90">
+                  We could not confirm Brevo delivery to <strong>{email}</strong>. Click <strong>Resend 6-Digit Code</strong> below or verify your address.
                 </p>
               </div>
             </div>
           )}
 
           {error && (
-            <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 text-xs p-3 rounded-xl flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <div className="mb-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs p-3.5 rounded-2xl flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           <form onSubmit={handleVerify} className="space-y-4">
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Six-Digit Verification Code
                 </label>
-                <span className={`text-xs font-mono font-bold ${timeLeft < 60 ? 'text-rose-600 animate-pulse' : 'text-slate-500'}`}>
-                  Expires in {formatTimer()}
+                <span className={`text-xs font-mono font-bold ${timeLeft < 60 ? 'text-rose-600 animate-pulse' : 'text-slate-500 dark:text-slate-400'}`}>
+                  {formatTimer()}
                 </span>
               </div>
               <input
                 type="text"
+                inputMode="numeric"
                 maxLength={6}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                 placeholder="000000"
                 required
-                className="w-full tracking-widest text-center font-mono text-2xl font-bold bg-slate-50 border border-slate-200 rounded-xl py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-royal-500 focus:bg-white transition"
+                className="w-full min-h-[54px] tracking-[0.35em] text-center font-mono text-2xl font-bold bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl py-3 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 focus:bg-white dark:focus:bg-slate-800 transition"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoading || timeLeft <= 0 || otp.length !== 6}
-              className="w-full bg-royal-600 hover:bg-royal-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="w-full min-h-[46px] bg-royal-600 hover:bg-royal-500 text-white font-semibold py-3 px-4 rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 ios-press"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -191,11 +190,11 @@ export const VerifyOtpPage: React.FC<Props> = ({
             </button>
           </form>
 
-          <div className="mt-6 flex items-center justify-between pt-4 border-t border-slate-100 text-xs">
+          <div className="mt-6 flex items-center justify-between pt-5 border-t border-slate-100 dark:border-white/10 text-xs">
             <button
               type="button"
               onClick={onBack}
-              className="text-slate-500 hover:text-slate-700"
+              className="min-h-[36px] text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-medium"
             >
               ← Back to registration
             </button>
@@ -203,12 +202,12 @@ export const VerifyOtpPage: React.FC<Props> = ({
               type="button"
               onClick={handleResend}
               disabled={resending || resendCooldown > 0}
-              className="text-royal-600 hover:text-royal-500 font-bold disabled:text-slate-400 flex items-center gap-1.5 transition"
+              className="min-h-[36px] text-royal-600 dark:text-royal-400 hover:underline font-bold disabled:text-slate-400 flex items-center gap-1.5 transition"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
               <span>
                 {resending
-                  ? 'Dispatching code...'
+                  ? 'Sending…'
                   : resendCooldown > 0
                   ? `Resend in ${resendCooldown}s`
                   : 'Resend 6-Digit Code'}
@@ -216,14 +215,14 @@ export const VerifyOtpPage: React.FC<Props> = ({
             </button>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-100 text-center">
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/10 text-center">
             <a
               href={`https://wa.me/2348139651907?text=${encodeURIComponent(`Hello Divine, I am registering on UNICAL CS HUB (${email}). Please assist me with my verification code.`)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600 hover:text-emerald-700 font-semibold transition"
+              className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline font-semibold transition"
             >
-              <span>💬 Didn't receive code? Message Course Rep on WhatsApp</span>
+              <span>Message Course Rep on WhatsApp for help</span>
             </a>
           </div>
         </div>
