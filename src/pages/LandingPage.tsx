@@ -169,7 +169,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
             </div>
             <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">Assignment Hub</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Submit coursework directly before deadlines and track grades and lecturer feedback in one place.
+              View coursework instructions, assessment marks, and submission deadlines across all courses in one place.
             </p>
           </div>
         </div>
