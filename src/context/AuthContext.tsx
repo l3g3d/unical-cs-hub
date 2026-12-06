@@ -35,7 +35,7 @@ interface AuthContextType {
   resetPasswordWithOtp: (email: string, otp: string, newPass: string) => Promise<{ success: boolean; error?: string }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   markPaymentPending: () => void;
-  getOtpInfo: (email: string) => { code?: string; expiresAt?: number; delivered?: boolean } | null;
+  getOtpInfo: (email: string) => { code?: string; expiresAt?: number; delivered?: boolean; meta?: { fullName?: string; matricNumber?: string } } | null;
   updateProfile: (
     updates: Partial<UserProfile> & { avatarBase64?: string; avatarFileName?: string; mimeType?: string }
   ) => Promise<{ success: boolean; error?: string }>;
@@ -65,20 +65,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
-  const [otpStore, setOtpStore] = useState<Record<string, { code: string; expiresAt: number; delivered?: boolean; meta?: any }>>(
-    () => {
-      try {
-        const saved = sessionStorage.getItem('unical_hub_otp_store');
-        if (saved) return JSON.parse(saved);
-      } catch {}
-      return {};
-    }
-  );
-
-  const saveOtpStore = (newStore: Record<string, { code: string; expiresAt: number; delivered?: boolean; meta?: any }>) => {
-    setOtpStore(newStore);
+  const [otpStore, setOtpStore] = useState<
+    Record<string, { expiresAt: number; delivered?: boolean; meta?: { fullName?: string; matricNumber?: string } }>
+  >(() => {
     try {
-      sessionStorage.setItem('unical_hub_otp_store', JSON.stringify(newStore));
+      const saved =
+        sessionStorage.getItem('unical_hub_otp_store') ||
+        localStorage.getItem('unical_hub_otp_store');
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return {};
+  });
+
+  const saveOtpStore = (
+    newStore: Record<string, { expiresAt: number; delivered?: boolean; meta?: { fullName?: string; matricNumber?: string } }>
+  ) => {
+    setOtpStore(newStore);
+    const serialized = JSON.stringify(newStore);
+    try {
+      sessionStorage.setItem('unical_hub_otp_store', serialized);
+    } catch {}
+    try {
+      localStorage.setItem('unical_hub_otp_store', serialized);
     } catch {}
   };
 
@@ -321,37 +329,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     matricNumber: string
   ): Promise<{ success: boolean; delivered?: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
+    const trimmedMatric = matricNumber.trim().toUpperCase();
 
-    const existsCheck = await ApiSync.pushUpdate('CHECK_USER_EXISTS', { email: normalizedEmail, matricNumber });
-    if (existsCheck?.success && (existsCheck as any).exists) {
-      return { success: false, error: 'An account with this email or matriculation number already exists. Please log in.' };
+    const existsCheck = await ApiSync.pushUpdate('CHECK_USER_EXISTS', {
+      email: normalizedEmail,
+      matricNumber: trimmedMatric,
+    });
+    if (existsCheck?.success) {
+      if ((existsCheck as any).exists) {
+        return {
+          success: false,
+          error: 'An account with this email or matriculation number already exists. Please log in.',
+        };
+      }
+    } else {
+      const existsLocal = registeredUsers.some(
+        (u) =>
+          u.email.toLowerCase() === normalizedEmail ||
+          (trimmedMatric && u.matricNumber.toUpperCase() === trimmedMatric)
+      );
+      if (existsLocal) {
+        return {
+          success: false,
+          error: 'An account with this email or matriculation number already exists. Please log in.',
+        };
+      }
     }
 
-    const exists = registeredUsers.some(
-      (u) =>
-        u.email.toLowerCase() === normalizedEmail ||
-        u.matricNumber.toUpperCase() === matricNumber.trim().toUpperCase()
-    );
-    if (exists) {
-      return { success: false, error: 'An account with this email or matriculation number already exists. Please log in.' };
-    }
-
+    const existingMeta = otpStore[normalizedEmail]?.meta;
+    const trimmedName = fullName.trim();
     const finalFullName =
-      fullName && fullName !== 'Student' ? fullName : otpStore[normalizedEmail]?.meta?.fullName || fullName;
-    const finalMatricNumber =
-      matricNumber && !matricNumber.startsWith('23/095144')
-        ? matricNumber
-        : otpStore[normalizedEmail]?.meta?.matricNumber || matricNumber;
+      trimmedName && trimmedName.toLowerCase() !== 'student'
+        ? trimmedName
+        : existingMeta?.fullName || trimmedName || 'Student';
+    const finalMatricNumber = trimmedMatric || existingMeta?.matricNumber || '';
 
     const array = new Uint32Array(1);
     window.crypto.getRandomValues(array);
     const code = (100000 + (array[0] % 900000)).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000;
+    const expiresAt = Date.now() + 10 * 60 * 1000;
 
     const dispatchResult = await EmailService.dispatchOtpEmail({
       to: normalizedEmail,
-      fullName: finalFullName.trim(),
-      matricNumber: finalMatricNumber.trim().toUpperCase(),
+      fullName: finalFullName,
+      matricNumber: finalMatricNumber,
       type: 'REGISTRATION_OTP',
       code,
     });
@@ -369,7 +390,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveOtpStore({
       ...otpStore,
       [normalizedEmail]: {
-        code,
         expiresAt,
         delivered: true,
         meta: { fullName: finalFullName, matricNumber: finalMatricNumber },
@@ -385,37 +405,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string
   ): Promise<{ success: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
+    const cleanOtp = otp.replace(/\D/g, '');
+    if (!normalizedEmail) {
+      return { success: false, error: 'Email address is missing. Please restart registration.' };
+    }
+    if (cleanOtp.length !== 6) {
+      return { success: false, error: 'Please enter the complete 6-digit verification code.' };
+    }
+    if (!password || password.length < 6) {
+      return { success: false, error: 'Please enter your password (at least 6 characters) to complete activation.' };
+    }
+
     const record = otpStore[normalizedEmail];
-
-    if (!record) {
-      return { success: false, error: 'No active verification code found. Please request a new one.' };
-    }
-
-    if (Date.now() > record.expiresAt) {
-      return { success: false, error: 'The 6-digit verification code has expired (5-minute limit). Please request a new one.' };
-    }
-
-    if (record.code !== otp.trim()) {
-      return { success: false, error: 'Invalid verification code. Please check your email and try again.' };
-    }
 
     const serverReg = await ApiSync.registerUser({
       email: normalizedEmail,
-      otp: otp.trim(),
+      otp: cleanOtp,
       password,
-      fullName: record.meta?.fullName || 'Student',
-      matricNumber: record.meta?.matricNumber,
+      fullName: record?.meta?.fullName || 'Student',
+      matricNumber: record?.meta?.matricNumber || undefined,
     });
 
     if (!serverReg || !serverReg.success || !serverReg.user) {
       return {
         success: false,
-        error: serverReg?.error || 'Server registration verification failed. Please request a new code.',
+        error: serverReg?.error || 'Verification failed. Please check the 6-digit code or request a new one.',
       };
     }
 
-    const newUser: UserProfile = serverReg.user;
-    const updated = [newUser, ...registeredUsers];
+    const newUser: UserProfile = {
+      ...serverReg.user,
+      isEmailVerified: true,
+    };
+    const deduped = registeredUsers.filter((u) => u.email.toLowerCase() !== normalizedEmail && u.id !== newUser.id);
+    const updated = [newUser, ...deduped];
     setRegisteredUsers(updated);
     localStorage.setItem('unical_hub_registered_users', JSON.stringify(updated));
     savePassword(normalizedEmail, password);
@@ -449,7 +472,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const array = new Uint32Array(1);
     window.crypto.getRandomValues(array);
     const code = (100000 + (array[0] % 900000)).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000;
+    const expiresAt = Date.now() + 10 * 60 * 1000;
 
     const dispatchResult = await EmailService.dispatchOtpEmail({
       to: normalizedEmail,
@@ -471,7 +494,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveOtpStore({
       ...otpStore,
       ['reset_' + normalizedEmail]: {
-        code,
         expiresAt,
         delivered: true,
       },
@@ -491,21 +513,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     newPass: string
   ): Promise<{ success: boolean; error?: string }> => {
     const normalizedEmail = email.trim().toLowerCase();
-    const record = otpStore['reset_' + normalizedEmail];
-
-    if (!record) {
-      return { success: false, error: 'No password recovery session found. Please request a new code.' };
+    const cleanOtp = otp.replace(/\D/g, '');
+    if (cleanOtp.length !== 6) {
+      return { success: false, error: 'Please enter the complete 6-digit recovery code.' };
+    }
+    if (!newPass || newPass.length < 6) {
+      return { success: false, error: 'Password must be at least 6 characters.' };
     }
 
-    if (Date.now() > record.expiresAt) {
-      return { success: false, error: 'The 6-digit recovery code has expired. Please request a new one.' };
-    }
-
-    if (record.code !== otp.trim()) {
-      return { success: false, error: 'Incorrect recovery code. Please check your email and try again.' };
-    }
-
-    const serverRes = await ApiSync.resetPassword({ email: normalizedEmail, otp: otp.trim(), newPassword: newPass });
+    const serverRes = await ApiSync.resetPassword({
+      email: normalizedEmail,
+      otp: cleanOtp,
+      newPassword: newPass,
+    });
     if (!serverRes || !serverRes.success) {
       return { success: false, error: serverRes?.error || 'Failed to reset password on server.' };
     }

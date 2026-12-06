@@ -5,6 +5,7 @@
 import https from 'node:https';
 import tls from 'node:tls';
 import { getServerSecrets, storeServerOtp } from './lib/hubDb.js';
+import { toNetlifyV2 } from './lib/v2Adapter.js';
 
 function generateEmailHtml({ title, subtitle, badgeText, code, recipientName, noteText }) {
   return `<!DOCTYPE html>
@@ -332,7 +333,7 @@ function sendWithSmtp({ host, port = 465, user, pass, to, subject, html }) {
   });
 }
 
-export const handler = async (event) => {
+async function handleEvent(event) {
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
@@ -366,7 +367,8 @@ export const handler = async (event) => {
       smtpPass: clientSmtpPass,
     } = data;
 
-    if (!to || !code) {
+    const cleanCode = String(code || '').replace(/\D/g, '') || String(code || '').trim();
+    if (!to || !cleanCode) {
       return {
         statusCode: 400,
         headers,
@@ -375,29 +377,31 @@ export const handler = async (event) => {
     }
 
     // Store OTP server-side for authoritative registration / password reset verification
+    let otpStored = false;
     if (type === 'REGISTRATION_OTP' || type === 'PASSWORD_RESET_OTP') {
       await storeServerOtp({
         email: to,
-        code,
+        code: cleanCode,
         type,
         meta: { fullName, matricNumber },
       });
+      otpStored = true;
     }
 
-    let subject = `UNICAL CS HUB — Your Verification Code: ${code}`;
+    let subject = `UNICAL CS HUB — Your Verification Code: ${cleanCode}`;
     let title = 'Verify Your Email Address';
     let subtitle =
       'Thank you for registering on UNICAL CS HUB. Enter the 6-digit verification code below to verify your student email and activate your account:';
     let badgeText = 'Email Verification';
 
     if (type === 'PASSWORD_RESET_OTP') {
-      subject = `UNICAL CS HUB — Password Recovery Code: ${code}`;
+      subject = `UNICAL CS HUB — Password Recovery Code: ${cleanCode}`;
       title = 'Password Recovery Code';
       subtitle =
         'We received a request to reset the password for your UNICAL CS HUB student account. Enter the 6-digit recovery code below:';
       badgeText = 'Password Reset';
     } else if (type === 'TEST_EMAIL') {
-      subject = `UNICAL CS HUB — Live Email Test Code: ${code}`;
+      subject = `UNICAL CS HUB — Live Email Test Code: ${cleanCode}`;
       title = 'System Diagnostic Test';
       subtitle =
         'This is a live test email sent from your UNICAL CS HUB administrator dashboard to verify production email deliverability.';
@@ -408,12 +412,12 @@ export const handler = async (event) => {
       title,
       subtitle,
       badgeText,
-      code,
+      code: cleanCode,
       recipientName: fullName,
       noteText: 'Please keep this email for your reference as an enrolled 100 level student of Computer Science.',
     });
 
-    const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${code}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— Divine Christopher Inyang (Course Representative)`;
+    const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${cleanCode}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— Divine Christopher Inyang (Course Representative)`;
 
     const secrets = await getServerSecrets();
     const isBrevo = (clientApiKey && clientApiKey.startsWith('xkeysib-')) || clientProvider === 'brevo';
@@ -475,6 +479,7 @@ export const handler = async (event) => {
       body: JSON.stringify({
         success: true,
         delivered: Boolean(deliveryResult?.ok),
+        otpStored,
         provider: usedProvider,
         recipient: to,
         timestamp: new Date().toISOString(),
@@ -495,4 +500,6 @@ export const handler = async (event) => {
       }),
     };
   }
-};
+}
+
+export default toNetlifyV2(handleEvent);

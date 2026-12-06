@@ -1,6 +1,8 @@
 // UNICAL CS HUB - Production Email Dispatch Service
 // Dispatches real 6-digit OTP codes for student registration & password recovery
 
+import { resolveFunctionEndpoint } from './apiSync';
+
 export interface EmailDispatchOptions {
   to: string;
   fullName: string;
@@ -89,14 +91,7 @@ export const EmailService = {
       provider: config.provider || 'brevo',
     };
 
-    // Determine function endpoint: prefer local relative on Netlify, fallback to production domain
-    const isNetlify = typeof window !== 'undefined' && (
-      window.location.hostname.endsWith('netlify.app') ||
-      window.location.hostname === 'unicalcshub.netlify.app'
-    );
-    const endpoint = isNetlify
-      ? '/.netlify/functions/send-email'
-      : 'https://unicalcshub.netlify.app/.netlify/functions/send-email';
+    const endpoint = resolveFunctionEndpoint('send-email');
 
     try {
       const res = await fetch(endpoint, {

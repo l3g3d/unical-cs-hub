@@ -10,6 +10,7 @@ const STORAGE_BUCKETS = [
   { id: 'profile-pictures', public: true },
   { id: 'course-rep-pictures', public: true },
   { id: 'payment-proofs', public: false },
+  { id: 'hub-internal-state', public: false },
 ];
 
 let cachedAdminClient = null;
@@ -45,9 +46,13 @@ export async function ensureSupabaseBucket(bucketId) {
 
   const meta = STORAGE_BUCKETS.find((b) => b.id === bucketId) || { id: bucketId, public: false };
   try {
-    const { data: existing } = await client.storage.getBucket(bucketId);
-    if (!existing) {
-      await client.storage.createBucket(bucketId, { public: meta.public });
+    const { data: existing, error: getErr } = await client.storage.getBucket(bucketId);
+    if (!existing || getErr) {
+      const { error: createErr } = await client.storage.createBucket(bucketId, { public: meta.public });
+      if (createErr && !String(createErr.message || '').toLowerCase().includes('already exists')) {
+        console.warn(`[supabaseAdmin] Bucket create warning (${bucketId}):`, createErr.message);
+        return false;
+      }
     }
     ensuredBuckets.add(bucketId);
     return true;
@@ -130,5 +135,49 @@ export async function deleteFromSupabaseTable(tableName, id) {
     await client.from(tableName).delete().eq('id', id);
   } catch (err) {
     console.warn(`[supabaseAdmin] Table delete warning (${tableName}):`, err.message);
+  }
+}
+
+export async function writeInternalJsonToSupabase(objectPath, data) {
+  const client = getSupabaseAdminClient();
+  if (!client || !objectPath) return { configured: false };
+  try {
+    await ensureSupabaseBucket('hub-internal-state');
+    const payload = Buffer.from(JSON.stringify(data), 'utf8');
+    const { error } = await client.storage.from('hub-internal-state').upload(objectPath, payload, {
+      contentType: 'application/json',
+      upsert: true,
+    });
+    if (error) {
+      console.warn(`[supabaseAdmin] Internal JSON write warning (${objectPath}):`, error.message);
+      return { configured: true, error: error.message };
+    }
+    return { configured: true, success: true };
+  } catch (err) {
+    console.warn(`[supabaseAdmin] Internal JSON write error (${objectPath}):`, err.message);
+    return { configured: true, error: err.message };
+  }
+}
+
+export async function readInternalJsonFromSupabase(objectPath) {
+  const client = getSupabaseAdminClient();
+  if (!client || !objectPath) return null;
+  try {
+    const { data, error } = await client.storage.from('hub-internal-state').download(objectPath);
+    if (error || !data) return null;
+    const text = await data.text();
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteInternalJsonFromSupabase(objectPath) {
+  const client = getSupabaseAdminClient();
+  if (!client || !objectPath) return;
+  try {
+    await client.storage.from('hub-internal-state').remove([objectPath]);
+  } catch (err) {
+    console.warn(`[supabaseAdmin] Internal JSON delete warning (${objectPath}):`, err.message);
   }
 }

@@ -15,8 +15,8 @@ export const ForgotPasswordPage: React.FC<Props> = ({ onBackToLogin }) => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const otpInfo = getOtpInfo(email);
-  const isDelivered = otpInfo?.delivered === true;
+  const otpInfo = getOtpInfo('reset_' + email.trim().toLowerCase()) || getOtpInfo(email);
+  const isDelivered = otpInfo?.delivered === true || step === 'VERIFY_AND_RESET';
 
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -183,9 +183,10 @@ export const ForgotPasswordPage: React.FC<Props> = ({ onBackToLogin }) => {
                 <input
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
                   required
                   className="w-full min-h-[48px] tracking-[0.35em] text-center font-mono text-xl font-bold bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 transition"

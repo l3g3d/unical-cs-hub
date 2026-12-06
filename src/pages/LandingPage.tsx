@@ -35,43 +35,46 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
       </div>
 
       {/* Translucent iOS Navigation Bar */}
-      <nav className="sticky top-0 z-30 ios-glass-nav border-b border-black/5 dark:border-white/10 px-4 sm:px-8 py-3">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-navy-900 to-royal-600 flex items-center justify-center text-white shadow-sm flex-shrink-0">
+      <nav className="sticky top-0 z-30 ios-glass-nav border-b border-black/5 dark:border-white/10 px-4 sm:px-8 py-2.5 sm:py-3">
+        <div className="max-w-7xl mx-auto grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2.5 sm:flex sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-navy-900 to-royal-600 flex items-center justify-center text-white shadow-sm flex-shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white tracking-tight truncate">
+              <h1 className="font-extrabold text-sm sm:text-lg text-slate-900 dark:text-white tracking-tight whitespace-nowrap truncate">
                 UNICAL CS HUB
               </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">
                 100 Level Portal
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+          <div className="contents sm:flex sm:items-center sm:gap-3 sm:flex-shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle appearance"
-              className="w-10 h-10 rounded-full bg-slate-200/70 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition ios-press"
+              className="justify-self-end w-10 h-10 rounded-full bg-slate-200/70 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition ios-press flex-shrink-0"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
-            <button
-              onClick={onLogin}
-              className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-full text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition ios-press"
-            >
-              Sign In
-            </button>
-            <button
-              onClick={onGetStarted}
-              className="min-h-[44px] px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold rounded-full bg-royal-600 hover:bg-royal-500 text-white transition shadow-sm ios-press"
-            >
-              Create Account
-            </button>
+
+            <div className="col-span-2 grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3">
+              <button
+                onClick={onLogin}
+                className="min-h-[42px] sm:min-h-[44px] w-full sm:w-auto px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-full bg-slate-200/60 sm:bg-transparent dark:bg-slate-800/70 sm:dark:bg-transparent text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-800 transition ios-press whitespace-nowrap"
+              >
+                Sign In
+              </button>
+              <button
+                onClick={onGetStarted}
+                className="min-h-[42px] sm:min-h-[44px] w-full sm:w-auto px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold rounded-full bg-royal-600 hover:bg-royal-500 text-white transition shadow-sm ios-press whitespace-nowrap"
+              >
+                Create Account
+              </button>
+            </div>
           </div>
         </div>
       </nav>

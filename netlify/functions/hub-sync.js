@@ -40,6 +40,7 @@ import {
   updateComplaintStatusRecord,
   setFullKey,
 } from './lib/hubDb.js';
+import { toNetlifyV2 } from './lib/v2Adapter.js';
 
 const NO_CACHE_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +62,7 @@ function jsonResponse(statusCode, bodyObj) {
   };
 }
 
-export const handler = async (event) => {
+async function handleEvent(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: NO_CACHE_HEADERS, body: '' };
   }
@@ -178,7 +179,7 @@ export const handler = async (event) => {
       return jsonResponse(200, { success: true, user: res.user, token: res.token, meta: res.meta });
     }
 
-    if (action === 'RESET_PASSWORD') {
+    if (action === 'RESET_PASSWORD' || action === 'RESET_PASSWORD_WITH_OTP') {
       const res = await resetPasswordWithServerOtp(data);
       if (res.error) return jsonResponse(res.status || 400, { success: false, error: res.error });
       return jsonResponse(200, { success: true });
@@ -327,4 +328,6 @@ export const handler = async (event) => {
       error: err.message || 'Internal synchronization server error.',
     });
   }
-};
+}
+
+export default toNetlifyV2(handleEvent);

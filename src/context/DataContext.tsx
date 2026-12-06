@@ -16,7 +16,7 @@ import {
 } from '../types';
 import { MockStore, MutationResult } from '../lib/mockStore';
 import { ApiSync } from '../lib/apiSync';
-import { useAuth } from './AuthContext';
+import { isAdminUser, useAuth } from './AuthContext';
 
 interface DataContextType {
   courses: Course[];
@@ -163,8 +163,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Execute AI proposed action after explicit Admin confirmation
   const executeAiAction = async (action: AiProposedAction): Promise<{ success: boolean; message: string }> => {
-    if (user?.role !== 'admin') {
-      return { success: false, message: 'Unauthorized: Only administrators can execute AI commands.' };
+    if (!isAdminUser(user)) {
+      return { success: false, message: 'Unauthorized: Only Super Administrator divineinyang636@gmail.com can execute AI commands.' };
     }
 
     try {

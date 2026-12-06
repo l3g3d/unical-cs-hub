@@ -29,6 +29,7 @@ import {
   updateCourseRepRecord,
 } from './lib/hubDb.js';
 import { buildGeminiContents, generateAssistantTurn } from './lib/aiProvider.js';
+import { toNetlifyV2 } from './lib/v2Adapter.js';
 
 const NO_CACHE_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -504,7 +505,7 @@ async function executeToolCall(name, args = {}, adminUser, contextMeta = {}) {
   }
 }
 
-export const handler = async (event) => {
+async function handleEvent(event) {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: NO_CACHE_HEADERS, body: '' };
   }
@@ -512,13 +513,34 @@ export const handler = async (event) => {
   try {
     const rawAuth = event.headers?.authorization || event.headers?.Authorization || '';
     const authResult = rawAuth ? await verifySessionToken(rawAuth) : null;
+    if (authResult?.banned) {
+      return respond(403, {
+        success: false,
+        banned: true,
+        code: 'ADMIN_ONLY',
+        error: `Account suspended (${authResult.banReason || 'Contact administrator'}).`,
+      });
+    }
+
     const callerUser = authResult?.user || null;
-    const isAdmin = Boolean(callerUser && callerUser.role === 'admin' && callerUser.email?.toLowerCase() === ADMIN_EMAIL);
+    if (!callerUser) {
+      return respond(401, {
+        success: false,
+        code: 'AUTH_REQUIRED',
+        sessionExpired: true,
+        error: `Admin session missing or expired. Please sign out and sign in with your Super Admin account (${ADMIN_EMAIL}).`,
+      });
+    }
+
+    const isAdmin = Boolean(
+      callerUser.role === 'admin' && callerUser.email?.trim().toLowerCase() === ADMIN_EMAIL
+    );
 
     if (!isAdmin) {
       return respond(403, {
         success: false,
-        error: 'Forbidden: Only the authenticated Course Representative Admin can access the AI Assistant.',
+        code: 'ADMIN_ONLY',
+        error: `Forbidden: Only the authenticated Super Administrator (${ADMIN_EMAIL}) can access the AI Assistant.`,
       });
     }
 
@@ -725,4 +747,6 @@ export const handler = async (event) => {
       code: err.code || 'AI_ERROR',
     });
   }
-};
+}
+
+export default toNetlifyV2(handleEvent);

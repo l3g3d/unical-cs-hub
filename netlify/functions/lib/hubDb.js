@@ -11,6 +11,9 @@ import {
   uploadFileToSupabaseStorage,
   downloadFileFromSupabaseStorage,
   deleteFileFromSupabaseStorage,
+  writeInternalJsonToSupabase,
+  readInternalJsonFromSupabase,
+  deleteInternalJsonFromSupabase,
 } from './supabaseAdmin.js';
 
 export const ADMIN_EMAIL = 'divineinyang636@gmail.com';
@@ -68,18 +71,33 @@ function openBlobStore(name) {
     return getDiskStore(localDir, name);
   }
   try {
-    return getStore(name);
+    return getStore({ name, consistency: 'strong' });
   } catch (err) {
-    console.warn(`[hubDb] Blobs store "${name}" fallback notice:`, err.message);
-    return getMemoryStore(name);
+    const inProd = Boolean(process.env.NETLIFY || process.env.CONTEXT || process.env.SITE_ID);
+    if (inProd) {
+      console.error(`[hubDb] CRITICAL: Netlify Blobs unavailable for "${name}":`, err.message);
+    } else {
+      console.warn(`[hubDb] Blobs store "${name}" fallback notice:`, err.message);
+    }
+    const mem = getMemoryStore(name);
+    mem._isMemory = true;
+    return mem;
   }
 }
 
 async function readKey(store, key, fallback = null) {
   try {
-    const val = await store.get(key, { type: 'json' });
+    const val = await store.get(key, { type: 'json', consistency: 'strong' });
     return val === null || val === undefined ? fallback : val;
-  } catch {
+  } catch (err) {
+    if (err?.name === 'BlobsConsistencyError' || String(err?.message || '').includes('uncachedEdgeURL')) {
+      try {
+        const val = await store.get(key, { type: 'json' });
+        return val === null || val === undefined ? fallback : val;
+      } catch {
+        return fallback;
+      }
+    }
     return fallback;
   }
 }
@@ -595,8 +613,9 @@ export function verifyPasswordHash(password, entry) {
 }
 
 async function getSigningSecret(store) {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
-    return process.env.SESSION_SECRET;
+  const envSecret = (process.env.HUB_AUTH_SECRET || process.env.SESSION_SECRET || '').trim();
+  if (envSecret.length >= 16) {
+    return envSecret;
   }
   const secrets = await readKey(store, 'private_secrets', {});
   if (secrets?.signingSecret) return secrets.signingSecret;
@@ -670,10 +689,13 @@ export async function verifySessionToken(rawHeaderOrToken) {
 
   const users = await readKey(store, 'users', []);
   const normEmail = payload.email.trim().toLowerCase();
-  const user = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
+  const isAdmin = normEmail === ADMIN_EMAIL;
+  let user = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
+  if (!user && isAdmin) {
+    user = { ...INITIAL_ADMIN_USER };
+  }
   if (!user) return null;
 
-  const isAdmin = normEmail === ADMIN_EMAIL;
   if (user.isBanned && !isAdmin) {
     return { banned: true, banReason: user.banReason || 'Account suspended', user: null };
   }
@@ -730,17 +752,102 @@ export async function updateServerSecrets(partialSecrets, adminUser) {
 // ============================================================
 // AUTHENTICATION HANDLERS (LOGIN / OTP / REGISTER / PASSWORD)
 // ============================================================
+function otpStorageMeta(normEmail, type) {
+  const isReset = type === 'PASSWORD_RESET_OTP';
+  const emailHash = crypto.createHash('sha256').update(normEmail).digest('hex').slice(0, 32);
+  const blobKey = `private_otp_${isReset ? 'reset' : 'reg'}_${emailHash}`;
+  const legacyKey = isReset ? `reset_${normEmail}` : normEmail;
+  const supaPath = `otps/${blobKey}.json`;
+  return { blobKey, legacyKey, supaPath };
+}
+
+function normalizeOtpDigits(code) {
+  const raw = String(code || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  return digits || raw;
+}
+
+async function readServerOtpRecord(store, normEmail, type) {
+  const { blobKey, legacyKey, supaPath } = otpStorageMeta(normEmail, type);
+  const candidates = [];
+
+  const dedicated = await readKey(store, blobKey, null);
+  if (dedicated && dedicated.code) candidates.push(dedicated);
+
+  const legacyMap = await readKey(store, 'private_otps', {});
+  const legacyRec = legacyMap?.[legacyKey];
+  if (legacyRec && legacyRec.code) candidates.push(legacyRec);
+
+  if (candidates.length === 0) {
+    const supaRec = await readInternalJsonFromSupabase(supaPath);
+    if (supaRec && supaRec.code) candidates.push(supaRec);
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => (b.createdAt || b.expiresAt || 0) - (a.createdAt || a.expiresAt || 0));
+  return candidates[0];
+}
+
+async function deleteServerOtpRecord(store, normEmail, type) {
+  const { blobKey, legacyKey, supaPath } = otpStorageMeta(normEmail, type);
+  try {
+    await store.delete(blobKey);
+  } catch {}
+  try {
+    const legacyMap = await readKey(store, 'private_otps', {});
+    if (legacyMap && Object.prototype.hasOwnProperty.call(legacyMap, legacyKey)) {
+      delete legacyMap[legacyKey];
+      await writeKey(store, 'private_otps', legacyMap);
+    }
+  } catch {}
+  await deleteInternalJsonFromSupabase(supaPath);
+}
+
 export async function storeServerOtp({ email, code, type, meta }) {
   const store = await ensureInitialized();
-  const normEmail = email.trim().toLowerCase();
-  const otps = await readKey(store, 'private_otps', {});
-  const key = type === 'PASSWORD_RESET_OTP' ? `reset_${normEmail}` : normEmail;
-  otps[key] = {
-    code: String(code).trim(),
-    expiresAt: Date.now() + OTP_TTL_MS,
-    meta: meta || {},
+  const normEmail = String(email || '').trim().toLowerCase();
+  const cleanCode = normalizeOtpDigits(code);
+  if (!normEmail || !cleanCode) {
+    throw new Error('Valid email and verification code are required.');
+  }
+
+  const { blobKey, legacyKey, supaPath } = otpStorageMeta(normEmail, type);
+  const existing = await readServerOtpRecord(store, normEmail, type);
+
+  const incomingName = String(meta?.fullName || '').trim();
+  const incomingMatric = String(meta?.matricNumber || '').trim().toUpperCase();
+  const mergedMeta = {
+    fullName:
+      incomingName && incomingName.toLowerCase() !== 'student'
+        ? incomingName
+        : existing?.meta?.fullName || incomingName || '',
+    matricNumber: incomingMatric || existing?.meta?.matricNumber || '',
   };
-  await writeKey(store, 'private_otps', otps);
+
+  const record = {
+    email: normEmail,
+    code: cleanCode,
+    expiresAt: Date.now() + OTP_TTL_MS,
+    createdAt: Date.now(),
+    meta: mergedMeta,
+  };
+
+  let blobSaved = false;
+  if (!store._isMemory || !process.env.NETLIFY) {
+    await writeKey(store, blobKey, record);
+    try {
+      const legacyMap = await readKey(store, 'private_otps', {});
+      legacyMap[legacyKey] = record;
+      await writeKey(store, 'private_otps', legacyMap);
+    } catch {}
+    blobSaved = true;
+  }
+
+  const supaRes = await writeInternalJsonToSupabase(supaPath, record);
+  if (!blobSaved && !supaRes?.success) {
+    throw new Error('Server OTP storage unavailable. Verify Netlify Blobs / Supabase configuration.');
+  }
+
   return { success: true };
 }
 
@@ -751,10 +858,14 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
     return { status: 400, error: 'Valid email and password (min 6 chars) are required.' };
   }
 
+  const cleanOtp = normalizeOtpDigits(otp);
+  if (!cleanOtp || cleanOtp.length !== 6) {
+    return { status: 400, error: 'Please enter a valid 6-digit verification code.' };
+  }
+
   const users = await readKey(store, 'users', []);
   const normMatric = String(matricNumber || '').trim().toUpperCase();
-  const otps = await readKey(store, 'private_otps', {});
-  const otpRecord = otps[normEmail];
+  const otpRecord = await readServerOtpRecord(store, normEmail, 'REGISTRATION_OTP');
 
   if (!otpRecord) {
     return { status: 400, error: 'No active verification session found on server. Please request a new OTP code.' };
@@ -762,11 +873,16 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
   if (Date.now() > otpRecord.expiresAt) {
     return { status: 400, error: 'The 6-digit verification code has expired. Please request a new one.' };
   }
-  if (otpRecord.code !== String(otp || '').trim()) {
+  if (normalizeOtpDigits(otpRecord.code) !== cleanOtp) {
     return { status: 400, error: 'Invalid verification code. Please check your email and try again.' };
   }
 
-  const resolvedFullName = (fullName || otpRecord?.meta?.fullName || 'Student').trim();
+  const incomingName = String(fullName || '').trim();
+  const resolvedFullName = (
+    incomingName && incomingName.toLowerCase() !== 'student'
+      ? incomingName
+      : otpRecord?.meta?.fullName || incomingName || 'Student'
+  ).trim();
   const resolvedMatric = (normMatric || otpRecord?.meta?.matricNumber || '').trim().toUpperCase();
 
   const duplicate = users.find(
@@ -802,10 +918,7 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
   const nextUsers = [newUser, ...users];
   await writeKey(store, 'users', nextUsers);
 
-  if (otpRecord) {
-    delete otps[normEmail];
-    await writeKey(store, 'private_otps', otps);
-  }
+  await deleteServerOtpRecord(store, normEmail, 'REGISTRATION_OTP');
 
   const meta = await bumpVersion(store);
   const token = await signSessionToken(newUser);
@@ -908,15 +1021,19 @@ export async function resetPasswordWithServerOtp({ email, otp, newPassword }) {
     return { status: 404, error: 'No account found with this email address.' };
   }
 
-  const otps = await readKey(store, 'private_otps', {});
-  const rec = otps[`reset_${normEmail}`];
+  const cleanOtp = normalizeOtpDigits(otp);
+  if (!cleanOtp || cleanOtp.length !== 6) {
+    return { status: 400, error: 'Please enter a valid 6-digit recovery code.' };
+  }
+
+  const rec = await readServerOtpRecord(store, normEmail, 'PASSWORD_RESET_OTP');
   if (!rec) {
     return { status: 400, error: 'No password recovery session found. Please request a new code.' };
   }
   if (Date.now() > rec.expiresAt) {
     return { status: 400, error: 'The 6-digit recovery code has expired. Please request a new one.' };
   }
-  if (rec.code !== String(otp || '').trim()) {
+  if (normalizeOtpDigits(rec.code) !== cleanOtp) {
     return { status: 400, error: 'Incorrect recovery code. Please check your email and try again.' };
   }
 
@@ -924,8 +1041,7 @@ export async function resetPasswordWithServerOtp({ email, otp, newPassword }) {
   authMap[normEmail] = hashPassword(newPassword);
   await writeKey(store, 'private_auth', authMap);
 
-  delete otps[`reset_${normEmail}`];
-  await writeKey(store, 'private_otps', otps);
+  await deleteServerOtpRecord(store, normEmail, 'PASSWORD_RESET_OTP');
 
   return { status: 200, success: true };
 }

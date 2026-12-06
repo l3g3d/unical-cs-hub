@@ -135,10 +135,12 @@ const AppContent: React.FC = () => {
     } catch {}
   }, [selectedCourseParam]);
 
-  // Unauthenticated flow view with sessionStorage persistence
+  // Unauthenticated flow view with sessionStorage + localStorage persistence for verify_otp resume
   const [authView, setAuthView] = useState<'landing' | 'login' | 'register' | 'verify_otp' | 'forgot_password'>(() => {
     try {
-      const saved = sessionStorage.getItem('unical_hub_auth_view');
+      const saved =
+        sessionStorage.getItem('unical_hub_auth_view') ||
+        localStorage.getItem('unical_hub_auth_view');
       if (saved && ['landing', 'login', 'register', 'verify_otp', 'forgot_password'].includes(saved)) {
         return saved as any;
       }
@@ -146,10 +148,14 @@ const AppContent: React.FC = () => {
     return 'landing';
   });
 
-  // OTP flow state with sessionStorage persistence
+  // OTP flow state with sessionStorage + localStorage fallback persistence
   const [pendingEmail, setPendingEmail] = useState(() => {
     try {
-      return sessionStorage.getItem('unical_hub_pending_email') || '';
+      return (
+        sessionStorage.getItem('unical_hub_pending_email') ||
+        localStorage.getItem('unical_hub_pending_email') ||
+        ''
+      );
     } catch {}
     return '';
   });
@@ -165,6 +171,11 @@ const AppContent: React.FC = () => {
     setAuthView(view);
     try {
       sessionStorage.setItem('unical_hub_auth_view', view);
+      if (view === 'verify_otp') {
+        localStorage.setItem('unical_hub_auth_view', view);
+      } else {
+        localStorage.removeItem('unical_hub_auth_view');
+      }
     } catch {}
   };
 
@@ -175,6 +186,8 @@ const AppContent: React.FC = () => {
       sessionStorage.setItem('unical_hub_pending_email', email);
       sessionStorage.setItem('unical_hub_pending_password', pass);
       sessionStorage.setItem('unical_hub_auth_view', 'verify_otp');
+      localStorage.setItem('unical_hub_pending_email', email);
+      localStorage.setItem('unical_hub_auth_view', 'verify_otp');
     } catch {}
     setAuthView('verify_otp');
   };
@@ -186,6 +199,8 @@ const AppContent: React.FC = () => {
       sessionStorage.removeItem('unical_hub_pending_email');
       sessionStorage.removeItem('unical_hub_pending_password');
       sessionStorage.removeItem('unical_hub_auth_view');
+      localStorage.removeItem('unical_hub_pending_email');
+      localStorage.removeItem('unical_hub_auth_view');
     } catch {}
   };
 

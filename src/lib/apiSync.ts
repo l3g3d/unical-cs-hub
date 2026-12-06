@@ -4,6 +4,22 @@
 
 const AUTH_TOKEN_KEY = 'unical_hub_auth_token';
 
+/**
+ * Resolves a Netlify Function URL across local dev servers, Netlify deploys,
+ * custom domains, and static remote mirrors (GitHub Pages / native wrappers).
+ */
+export function resolveFunctionEndpoint(functionName: string): string {
+  if (typeof window === 'undefined') return `/.netlify/functions/${functionName}`;
+  const isRemoteStaticHost =
+    window.location.protocol === 'file:' ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'ionic:' ||
+    window.location.hostname.endsWith('github.io');
+  return isRemoteStaticHost
+    ? `https://unicalcshub.netlify.app/.netlify/functions/${functionName}`
+    : `/.netlify/functions/${functionName}`;
+}
+
 export interface HubResponse<T = any> {
   success: boolean;
   data?: T;
@@ -12,6 +28,7 @@ export interface HubResponse<T = any> {
   token?: string;
   error?: string;
   banned?: boolean;
+  sessionExpired?: boolean;
   authenticated?: boolean;
   role?: string;
   mutated?: boolean;
@@ -42,23 +59,11 @@ export const ApiSync = {
   },
 
   getEndpoint(): string {
-    if (typeof window === 'undefined') return '/.netlify/functions/hub-sync';
-    const isNetlify =
-      window.location.hostname.endsWith('netlify.app') ||
-      window.location.hostname === 'unicalcshub.netlify.app';
-    return isNetlify
-      ? '/.netlify/functions/hub-sync'
-      : 'https://unicalcshub.netlify.app/.netlify/functions/hub-sync';
+    return resolveFunctionEndpoint('hub-sync');
   },
 
   getAiEndpoint(): string {
-    if (typeof window === 'undefined') return '/.netlify/functions/ai-assistant';
-    const isNetlify =
-      window.location.hostname.endsWith('netlify.app') ||
-      window.location.hostname === 'unicalcshub.netlify.app';
-    return isNetlify
-      ? '/.netlify/functions/ai-assistant'
-      : 'https://unicalcshub.netlify.app/.netlify/functions/ai-assistant';
+    return resolveFunctionEndpoint('ai-assistant');
   },
 
   getAuthorizedFileUrl(fileUrl?: string): string {
