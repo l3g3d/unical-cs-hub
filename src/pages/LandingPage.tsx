@@ -99,7 +99,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
             </h2>
 
             <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto mb-8 leading-relaxed">
-              Access your 7 departmental course notes, weekly schedules, lecture venue updates, and assignment submissions in one fast, distraction-free workspace.
+              Access your 7 departmental course notes, weekly schedules, lecture venue updates, and course assignments in one fast, distraction-free workspace.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">

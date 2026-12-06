@@ -428,6 +428,35 @@ function setLocal<T>(key: string, val: T): void {
   }
 }
 
+function getActiveUserEmail(): string {
+  const cur = getLocal<UserProfile | null>('current_user', null);
+  return cur?.email ? cur.email.trim().toLowerCase() : '';
+}
+
+function getUserReadAnnouncements(email: string): string[] {
+  if (!email) return [];
+  const cached = getLocal<string[]>(`read_ann_${email}`, []);
+  return Array.isArray(cached) ? cached : [];
+}
+
+function setUserReadAnnouncements(email: string, ids: string[]): void {
+  if (!email) return;
+  setLocal(`read_ann_${email}`, ids);
+}
+
+const DEFAULT_LOCAL_NOTIFICATIONS: AppNotification[] = [];
+
+function sanitizeLocalNotifications(list: AppNotification[]): AppNotification[] {
+  if (!Array.isArray(list)) return DEFAULT_LOCAL_NOTIFICATIONS;
+  return list.filter(
+    (n) =>
+      n &&
+      n.id !== 'notif-1' &&
+      !String(n.id || '').startsWith('notif-ann-') &&
+      !String(n.title || '').startsWith('Announcement:')
+  );
+}
+
 export interface MutationResult<T = any> {
   success: boolean;
   record?: T;
@@ -447,17 +476,32 @@ export class MockStore {
   private static complaints: Complaint[] = sanitizeComplaints(getLocal('complaints', INITIAL_COMPLAINTS));
   private static announcements: Announcement[] = getLocal('announcements', INITIAL_ANNOUNCEMENTS);
   private static auditLogs: AuditLog[] = sanitizeAuditLogs(getLocal('auditLogs', INITIAL_AUDIT_LOGS));
-  private static notifications: AppNotification[] = getLocal('notifications', [
-    {
-      id: 'notif-1',
-      title: 'Welcome to UNICAL CS HUB',
-      message: 'Explore your 100 level timetable, assignments and course notes.',
+  private static readAnnouncementIds: string[] = getUserReadAnnouncements(getActiveUserEmail());
+  private static pendingReadAnnouncementIds: Set<string> = new Set();
+  private static hasSyncedAuthenticated: boolean = false;
+  private static localNotifications: AppNotification[] = sanitizeLocalNotifications(
+    getLocal('notifications', DEFAULT_LOCAL_NOTIFICATIONS)
+  );
+  private static notifications: AppNotification[] = MockStore.computeMergedNotifications();
+
+  private static computeMergedNotifications(): AppNotification[] {
+    const annNotifs: AppNotification[] = (this.announcements || []).map((ann) => ({
+      id: `notif-ann-${ann.id}`,
+      title: `${ann.priority === 'URGENT' ? 'Urgent Notice' : 'Departmental Notice'}: ${ann.title}`,
+      message: ann.content,
       type: 'system',
-      isRead: false,
+      isRead: this.readAnnouncementIds.includes(ann.id),
       link: '/dashboard',
-      createdAt: new Date().toISOString()
-    }
-  ]);
+      createdAt: ann.createdAt,
+    }));
+    return [...annNotifs, ...(this.localNotifications || [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  private static rebuildNotifications() {
+    this.notifications = this.computeMergedNotifications();
+  }
 
   // Reactive listeners
   private static listeners: Set<() => void> = new Set();
@@ -537,11 +581,28 @@ export class MockStore {
         setLocal('announcements', this.announcements);
         changed = true;
       }
+      if (Array.isArray(remote.readAnnouncementIds)) {
+        const merged = new Set<string>([
+          ...remote.readAnnouncementIds,
+          ...Array.from(this.pendingReadAnnouncementIds),
+        ]);
+        this.readAnnouncementIds = Array.from(merged);
+        const email = getActiveUserEmail();
+        if (email) setUserReadAnnouncements(email, this.readAnnouncementIds);
+        changed = true;
+      }
       if (Array.isArray(remote.auditLogs)) {
         this.auditLogs = sanitizeAuditLogs(remote.auditLogs);
         setLocal('auditLogs', this.auditLogs);
         changed = true;
       }
+
+      if (!this.hasSyncedAuthenticated) {
+        this.hasSyncedAuthenticated = true;
+        changed = true;
+      }
+
+      this.rebuildNotifications();
 
       if (changed) {
         this.notify();
@@ -555,15 +616,28 @@ export class MockStore {
     return this.initCloudSync();
   }
 
+  static resetSessionForUser(email?: string) {
+    const norm = String(email || '').trim().toLowerCase();
+    this.pendingReadAnnouncementIds.clear();
+    this.readAnnouncementIds = norm ? getUserReadAnnouncements(norm) : [];
+    this.hasSyncedAuthenticated = false;
+    this.rebuildNotifications();
+    this.notify();
+  }
+
   static clearPersonalDataOnLogout() {
     this.submissions = [];
     this.payments = [];
     this.complaints = [];
     this.auditLogs = [];
+    this.readAnnouncementIds = [];
+    this.pendingReadAnnouncementIds.clear();
+    this.hasSyncedAuthenticated = false;
     setLocal('submissions', []);
     setLocal('payments', []);
     setLocal('complaints', []);
     setLocal('auditLogs', []);
+    this.rebuildNotifications();
     this.notify();
   }
 
@@ -606,6 +680,18 @@ export class MockStore {
 
   static getAnnouncements(): Announcement[] {
     return this.announcements;
+  }
+
+  static getReadAnnouncementIds(): string[] {
+    return this.readAnnouncementIds;
+  }
+
+  static getUnreadAnnouncements(): Announcement[] {
+    return (this.announcements || []).filter((a) => !this.readAnnouncementIds.includes(a.id));
+  }
+
+  static hasSyncedAuthenticatedState(): boolean {
+    return this.hasSyncedAuthenticated;
   }
 
   static getAuditLogs(): AuditLog[] {
@@ -778,20 +864,11 @@ export class MockStore {
     return { success: true };
   }
 
-  static async submitAssignment(submission: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }): Promise<MutationResult<AssignmentSubmission>> {
-    const res = await ApiSync.submitAssignmentRemotely(submission);
-    if (!res.success || !res.record) {
-      return { success: false, error: res.error || 'Failed to submit assignment.' };
-    }
-    const saved: AssignmentSubmission = res.record;
-    this.submissions = [
-      saved,
-      ...this.submissions.filter((s) => !(s.assignmentId === submission.assignmentId && s.studentId === submission.studentId))
-    ];
-    setLocal('submissions', this.submissions);
-    this.notify();
-    await this.forceSync();
-    return { success: true, record: saved };
+  static async submitAssignment(_submission: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }): Promise<MutationResult<AssignmentSubmission>> {
+    return {
+      success: false,
+      error: 'Online assignment submission through the website has been disabled. Please review the assignment instructions and submit as directed by your lecturer.',
+    };
   }
 
   static async gradeSubmission(id: string, grade: number, feedback: string, _adminName: string): Promise<MutationResult<AssignmentSubmission>> {
@@ -963,12 +1040,7 @@ export class MockStore {
     const saved: Announcement = res.record;
     this.announcements = [saved, ...this.announcements.filter((a) => a.id !== saved.id)];
     setLocal('announcements', this.announcements);
-    this.broadcastNotification({
-      title: `Announcement: ${saved.title}`,
-      message: saved.content.substring(0, 100) + '...',
-      type: 'system',
-      link: '/dashboard'
-    });
+    this.rebuildNotifications();
     this.notify();
     await this.forceSync();
     return { success: true, record: saved };
@@ -980,10 +1052,75 @@ export class MockStore {
       return { success: false, error: res.error || 'Failed to delete announcement on server.' };
     }
     this.announcements = this.announcements.filter((a) => a.id !== id);
+    this.readAnnouncementIds = this.readAnnouncementIds.filter((rid) => rid !== id);
     setLocal('announcements', this.announcements);
+    this.rebuildNotifications();
     this.notify();
     await this.forceSync();
     return { success: true };
+  }
+
+  static async markAnnouncementRead(id: string): Promise<MutationResult> {
+    if (!id) return { success: false, error: 'Announcement ID is required.' };
+    this.pendingReadAnnouncementIds.add(id);
+    if (!this.readAnnouncementIds.includes(id)) {
+      this.readAnnouncementIds = [...this.readAnnouncementIds, id];
+    }
+    const email = getActiveUserEmail();
+    if (email) setUserReadAnnouncements(email, this.readAnnouncementIds);
+    this.rebuildNotifications();
+    this.notify();
+
+    try {
+      const res = await ApiSync.markAnnouncementsReadRemotely({ id });
+      if (res.success && Array.isArray(res.readAnnouncementIds)) {
+        const merged = new Set<string>([
+          ...res.readAnnouncementIds,
+          ...Array.from(this.pendingReadAnnouncementIds),
+        ]);
+        this.readAnnouncementIds = Array.from(merged);
+        if (email) setUserReadAnnouncements(email, this.readAnnouncementIds);
+        this.rebuildNotifications();
+        this.notify();
+      }
+      return { success: res.success, error: res.error };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to mark announcement read.' };
+    } finally {
+      this.pendingReadAnnouncementIds.delete(id);
+    }
+  }
+
+  static async markAllAnnouncementsRead(): Promise<MutationResult> {
+    const allIds = (this.announcements || []).map((a) => a.id);
+    allIds.forEach((id) => this.pendingReadAnnouncementIds.add(id));
+    this.readAnnouncementIds = Array.from(new Set([...this.readAnnouncementIds, ...allIds]));
+    const email = getActiveUserEmail();
+    if (email) setUserReadAnnouncements(email, this.readAnnouncementIds);
+    this.rebuildNotifications();
+    this.notify();
+
+    try {
+      const res = await ApiSync.markAnnouncementsReadRemotely({
+        markAll: true,
+        announcementIds: allIds,
+      });
+      if (res.success && Array.isArray(res.readAnnouncementIds)) {
+        const merged = new Set<string>([
+          ...res.readAnnouncementIds,
+          ...Array.from(this.pendingReadAnnouncementIds),
+        ]);
+        this.readAnnouncementIds = Array.from(merged);
+        if (email) setUserReadAnnouncements(email, this.readAnnouncementIds);
+        this.rebuildNotifications();
+        this.notify();
+      }
+      return { success: res.success, error: res.error };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to clear announcements.' };
+    } finally {
+      allIds.forEach((id) => this.pendingReadAnnouncementIds.delete(id));
+    }
   }
 
   // Notifications
@@ -994,21 +1131,28 @@ export class MockStore {
       isRead: false,
       createdAt: new Date().toISOString()
     };
-    this.notifications = [newNotif, ...this.notifications];
-    setLocal('notifications', this.notifications);
+    this.localNotifications = [newNotif, ...this.localNotifications];
+    setLocal('notifications', this.localNotifications);
+    this.rebuildNotifications();
     this.notify();
   }
 
   static markNotificationRead(id: string) {
-    this.notifications = this.notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n));
-    setLocal('notifications', this.notifications);
+    if (id.startsWith('notif-ann-')) {
+      const annId = id.slice('notif-ann-'.length);
+      void this.markAnnouncementRead(annId);
+      return;
+    }
+    this.localNotifications = this.localNotifications.map((n) => (n.id === id ? { ...n, isRead: true } : n));
+    setLocal('notifications', this.localNotifications);
+    this.rebuildNotifications();
     this.notify();
   }
 
   static markAllNotificationsRead() {
-    this.notifications = this.notifications.map((n) => ({ ...n, isRead: true }));
-    setLocal('notifications', this.notifications);
-    this.notify();
+    this.localNotifications = this.localNotifications.map((n) => ({ ...n, isRead: true }));
+    setLocal('notifications', this.localNotifications);
+    void this.markAllAnnouncementsRead();
   }
 
   // Audit Logs

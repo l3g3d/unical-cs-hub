@@ -1507,7 +1507,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   rows={4}
                   value={assignInstructions}
                   onChange={(e) => setAssignInstructions(e.target.value)}
-                  placeholder="Assignment questions and submission instructions…"
+                  placeholder="Assignment questions and lecturer instructions…"
                   required
                   className="w-full bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl p-3 text-slate-900 dark:text-white"
                 />
@@ -1542,9 +1542,15 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                             <span className="text-[11px] text-slate-500 dark:text-slate-400">
                               Due {new Date(assign.dueDate).toLocaleDateString()}
                             </span>
-                            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg">
-                              {assignSubs.length} Submitted • {missingCount} Missing
-                            </span>
+                            {assignSubs.length > 0 ? (
+                              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg">
+                                {assignSubs.length} Historical Submission{assignSubs.length === 1 ? '' : 's'} • {missingCount} Other
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg">
+                                Student View-Only (Online Submission Disabled)
+                              </span>
+                            )}
                           </div>
                           <h4 className="text-sm font-bold text-slate-900 dark:text-white">{assign.title}</h4>
                         </div>

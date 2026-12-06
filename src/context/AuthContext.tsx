@@ -239,10 +239,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: isTryingAdmin ? 'admin' : 'student',
         };
         setSessionNotice(null);
-        setUser(authedUser);
         localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
+        MockStore.resetSessionForUser(authedUser.email);
+        setUser(authedUser);
         savePassword(normalizedEmail, pass);
         await syncRemoteUsers();
+        await MockStore.forceSync();
         return { success: true };
       }
 
@@ -444,13 +446,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     savePassword(normalizedEmail, password);
 
     setSessionNotice(null);
-    setUser(newUser);
     localStorage.setItem('unical_hub_current_user', JSON.stringify(newUser));
+    MockStore.resetSessionForUser(newUser.email);
+    setUser(newUser);
 
     const nextOtpStore = { ...otpStore };
     delete nextOtpStore[normalizedEmail];
     saveOtpStore(nextOtpStore);
 
+    await MockStore.forceSync();
     return { success: true };
   };
 

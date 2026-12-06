@@ -30,10 +30,15 @@ interface DataContextType {
   complaints: Complaint[];
   announcements: Announcement[];
   auditLogs: AuditLog[];
+  unreadAnnouncements: Announcement[];
+  readAnnouncementIds: string[];
+  hasSyncedAuthenticated: boolean;
   notifications: AppNotification[];
   unreadNotifsCount: number;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
+  markAnnouncementRead: (id: string) => Promise<MutationResult>;
+  markAllAnnouncementsRead: () => Promise<MutationResult>;
   // Verified Async Mutators (never fake success before server confirmation)
   uploadNote: (
     note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }
@@ -88,6 +93,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [announcements, setAnnouncements] = useState<Announcement[]>(MockStore.getAnnouncements());
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(MockStore.getAuditLogs());
   const [notifications, setNotifications] = useState<AppNotification[]>(MockStore.getNotifications());
+  const [readAnnouncementIds, setReadAnnouncementIds] = useState<string[]>(MockStore.getReadAnnouncementIds());
+  const [hasSyncedAuthenticated, setHasSyncedAuthenticated] = useState<boolean>(MockStore.hasSyncedAuthenticatedState());
 
   const syncState = () => {
     setCourses(MockStore.getCourses());
@@ -102,6 +109,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAnnouncements(MockStore.getAnnouncements());
     setAuditLogs(MockStore.getAuditLogs());
     setNotifications(MockStore.getNotifications());
+    setReadAnnouncementIds(MockStore.getReadAnnouncementIds());
+    setHasSyncedAuthenticated(MockStore.hasSyncedAuthenticatedState());
   };
 
   const refreshData = async () => {
@@ -122,9 +131,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [user?.id, user?.role, user?.paymentStatus]);
 
   const unreadNotifsCount = notifications.filter((n) => !n.isRead).length;
+  const unreadAnnouncements = announcements.filter((a) => !readAnnouncementIds.includes(a.id));
 
   const markNotificationRead = (id: string) => MockStore.markNotificationRead(id);
   const markAllNotificationsRead = () => MockStore.markAllNotificationsRead();
+  const markAnnouncementRead = (id: string) => MockStore.markAnnouncementRead(id);
+  const markAllAnnouncementsRead = () => MockStore.markAllAnnouncementsRead();
 
   const uploadNote = (note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }) =>
     MockStore.addNote(note, adminName);
@@ -291,10 +303,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         complaints,
         announcements,
         auditLogs,
+        unreadAnnouncements,
+        readAnnouncementIds,
+        hasSyncedAuthenticated,
         notifications,
         unreadNotifsCount,
         markNotificationRead,
         markAllNotificationsRead,
+        markAnnouncementRead,
+        markAllAnnouncementsRead,
         uploadNote,
         deleteNote,
         addTimetableClass,

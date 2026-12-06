@@ -27,6 +27,7 @@ import {
   deleteAssignmentRecord,
   publishAnnouncementRecord,
   deleteAnnouncementRecord,
+  markAnnouncementsReadRecord,
   updateCourseRepRecord,
   submitPaymentRecord,
   updatePaymentStatusRecord,
@@ -212,6 +213,11 @@ async function handleEvent(event) {
 
     if (action === 'SUBMIT_ASSIGNMENT') {
       const res = await submitAssignmentWorkRecord(data, callerUser);
+      return jsonResponse(res.disabled ? 403 : res.success ? 200 : 400, res);
+    }
+
+    if (action === 'MARK_ANNOUNCEMENT_READ') {
+      const res = await markAnnouncementsReadRecord(data || {}, callerUser);
       return jsonResponse(res.success ? 200 : 400, res);
     }
 

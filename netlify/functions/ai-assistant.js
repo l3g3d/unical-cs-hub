@@ -74,7 +74,9 @@ CORE RULES OF OPERATION:
    - You MUST ALWAYS set confirmed=false first (or show the exact item title/code/ID and ask for explicit confirmation) unless the admin explicitly confirmed deleting that specific item in the current or immediately preceding turn.
 5. STRICT SECURITY POLICY:
    - You MUST NEVER approve or reject ₦500 student payments, grant/unlock course note access manually, change user passwords, or promote student roles. You MAY read pending payments (get_pending_payments) so the admin can review them.
-   - If asked to approve payments or change roles, explain that financial verifications and role assignments must be performed manually in Verify Payments or Students tabs.`;
+   - If asked to approve payments or change roles, explain that financial verifications and role assignments must be performed manually in Verify Payments or Students tabs.
+6. ASSIGNMENT VIEW-ONLY POLICY:
+   - Online student assignment submission through the website is disabled. Students can only view assignment titles, questions/instructions, deadlines, and maximum marks on the portal, and must follow their course lecturer's offline/direct submission instructions.`;
 
 const TOOL_DECLARATIONS = [
   {

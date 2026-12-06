@@ -41,6 +41,7 @@ export interface HubResponse<T = any> {
   maskedKey?: string;
   executedTools?: any[];
   proposedAction?: any;
+  readAnnouncementIds?: string[];
 }
 
 export const ApiSync = {
@@ -331,6 +332,14 @@ export const ApiSync = {
 
   async deleteAnnouncementRemotely(id: string): Promise<HubResponse> {
     return this.pushUpdate('DELETE_ANNOUNCEMENT', { id });
+  },
+
+  async markAnnouncementsReadRemotely(params: {
+    id?: string;
+    announcementIds?: string[];
+    markAll?: boolean;
+  }): Promise<HubResponse> {
+    return this.pushUpdate('MARK_ANNOUNCEMENT_READ', params);
   },
 
   async updateCourseRepRemotely(data: any): Promise<HubResponse> {

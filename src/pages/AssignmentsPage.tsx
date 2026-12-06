@@ -14,7 +14,6 @@ import {
   Search,
   Info,
   CheckCircle2,
-  Upload,
   AlertCircle,
   Loader2,
   FileText,
@@ -28,7 +27,6 @@ export const AssignmentsPage: React.FC = () => {
     submissions,
     createAssignment,
     deleteAssignment,
-    submitAssignment,
     courses,
   } = useData();
 
@@ -50,16 +48,7 @@ export const AssignmentsPage: React.FC = () => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
 
-  // Student submission state
-  const [subFile, setSubFile] = useState<{
-    fileName: string;
-    fileSize: string;
-    mimeType: string;
-    base64: string;
-  } | null>(null);
-  const [isSubmittingWork, setIsSubmittingWork] = useState(false);
-  const [subError, setSubError] = useState<string | null>(null);
-  const [subSuccess, setSubSuccess] = useState<string | null>(null);
+  // Assignments are view-only for students; keep selected list state clean
 
   const filteredAssignments = assignments
     .filter((a) => (selectedCourseFilter === 'ALL' ? true : a.courseCode === selectedCourseFilter))
@@ -132,62 +121,6 @@ export const AssignmentsPage: React.FC = () => {
     }
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setSubError('Attachment must be under 4MB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setSubFile({
-        fileName: file.name,
-        fileSize: file.size > 1024 * 1024
-          ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
-          : `${Math.max(1, Math.round(file.size / 1024))} KB`,
-        mimeType: file.type || 'application/pdf',
-        base64: reader.result as string,
-      });
-      setSubError(null);
-      setSubSuccess(null);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmitWork = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedAssignment || !user || !subFile) return;
-
-    setSubError(null);
-    setSubSuccess(null);
-    setIsSubmittingWork(true);
-    try {
-      const res = await submitAssignment({
-        assignmentId: selectedAssignment.id,
-        studentId: user.id,
-        studentName: user.fullName,
-        matricNumber: user.matricNumber,
-        fileName: subFile.fileName,
-        fileSize: subFile.fileSize,
-        fileUrl: subFile.base64,
-        fileBase64: subFile.base64,
-        mimeType: subFile.mimeType,
-      });
-
-      if (res.success) {
-        setSubSuccess('Assignment uploaded and confirmed on server.');
-        setSubFile(null);
-      } else {
-        setSubError(res.error || 'Upload failed. Your selected file has been kept.');
-      }
-    } catch (err: any) {
-      setSubError(err?.message || 'Submission upload failed.');
-    } finally {
-      setIsSubmittingWork(false);
-    }
-  };
-
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in">
       <PageHeroBanner
@@ -198,7 +131,7 @@ export const AssignmentsPage: React.FC = () => {
           </>
         }
         title="Course Assignments & Tasks"
-        subtitle="View continuous assessment tasks, deadlines, and submit solutions directly across all 7 courses."
+        subtitle="View continuous assessment tasks, instructions, and deadlines across all 7 courses."
         rightSlot={
           isAdmin ? (
             <button
@@ -302,8 +235,6 @@ export const AssignmentsPage: React.FC = () => {
                   key={assign.id}
                   onClick={() => {
                     setSelectedAssignment(assign);
-                    setSubError(null);
-                    setSubSuccess(null);
                   }}
                   className={`ios-surface p-5 cursor-pointer transition flex flex-col justify-between ${
                     isSelected
@@ -419,97 +350,56 @@ export const AssignmentsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Student Submission Panel */}
-              {!isAdmin && (
+              {/* Archived Read-Only Record (only if an earlier submission exists) */}
+              {!isAdmin && mySubmission && (
                 <div className="pt-3 border-t border-slate-100 dark:border-white/10 space-y-3">
                   <div className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Your Online Submission
+                    Archived Submission Record
                   </div>
 
-                  {mySubmission ? (
-                    <div className="p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-xs space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Submitted</span>
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Recorded</span>
+                      </span>
+                      {mySubmission.grade !== undefined && (
+                        <span className="font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-lg">
+                          {mySubmission.grade} / {selectedAssignment.maxScore}
                         </span>
-                        {mySubmission.grade !== undefined && (
-                          <span className="font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-lg">
-                            {mySubmission.grade} / {selectedAssignment.maxScore}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <FileText className="w-3.5 h-3.5 flex-shrink-0" />
-                          <span className="truncate">{mySubmission.fileName}</span>
-                        </span>
-                        {mySubmission.fileUrl && (
-                          <a
-                            href={ApiSync.getAuthorizedFileUrl(mySubmission.fileUrl)}
-                            download={mySubmission.fileName}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-royal-600 dark:text-royal-400 font-semibold flex-shrink-0 hover:underline"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>File</span>
-                          </a>
-                        )}
-                      </div>
-                      {mySubmission.feedback && (
-                        <div className="text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-emerald-200/50 dark:border-emerald-800/40">
-                          Feedback: {mySubmission.feedback}
-                        </div>
                       )}
                     </div>
-                  ) : null}
-
-                  {subError && (
-                    <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                      <span>{subError}</span>
-                    </div>
-                  )}
-
-                  {subSuccess && (
-                    <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                      <span>{subSuccess}</span>
-                    </div>
-                  )}
-
-                  <form onSubmit={handleSubmitWork} className="space-y-2.5">
-                    <label className="cursor-pointer block p-3.5 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-royal-500 text-center text-xs transition bg-slate-50/60 dark:bg-slate-800/40">
-                      <Upload className="w-4 h-4 text-royal-600 dark:text-royal-400 mx-auto mb-1" />
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 block truncate">
-                        {subFile ? `${subFile.fileName} (${subFile.fileSize})` : 'Attach PDF / DOCX (Max 4MB)'}
+                    <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-300">
+                      <span className="flex items-center gap-1.5 truncate">
+                        <FileText className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="truncate">{mySubmission.fileName}</span>
                       </span>
-                      <input
-                        type="file"
-                        accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
-                        onChange={handleFileSelect}
-                        className="hidden"
-                      />
-                    </label>
-                    {subFile && (
-                      <button
-                        type="submit"
-                        disabled={isSubmittingWork}
-                        className="w-full min-h-[44px] rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition disabled:opacity-50 ios-press"
-                      >
-                        {isSubmittingWork && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>{isSubmittingWork ? 'Uploading Submission…' : 'Upload Assignment File'}</span>
-                      </button>
+                      {mySubmission.fileUrl && (
+                        <a
+                          href={ApiSync.getAuthorizedFileUrl(mySubmission.fileUrl)}
+                          download={mySubmission.fileName}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-royal-600 dark:text-royal-400 font-semibold flex-shrink-0 hover:underline"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>File</span>
+                        </a>
+                      )}
+                    </div>
+                    {mySubmission.feedback && (
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-emerald-200/50 dark:border-emerald-800/40">
+                        Feedback: {mySubmission.feedback}
+                      </div>
                     )}
-                  </form>
+                  </div>
                 </div>
               )}
 
               <div className="bg-royal-50/70 dark:bg-royal-950/40 rounded-2xl p-3.5 border border-royal-100 dark:border-royal-800/50 text-xs text-royal-950 dark:text-royal-200 flex items-start gap-2">
                 <Info className="w-4 h-4 text-royal-600 dark:text-royal-400 flex-shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  You can upload digital scripts above or hand in physical hardcopies when instructed by the lecturer.
+                  Assignments are view-only on this portal. Follow the instructions above and submit directly as directed by your course lecturer.
                 </p>
               </div>
             </div>

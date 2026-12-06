@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { DataProvider } from './context/DataContext';
+import { DataProvider, useData } from './context/DataContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { UnreadAnnouncementsModal } from './components/common/UnreadAnnouncementsModal';
 
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
@@ -27,6 +28,33 @@ import { ShieldAlert, MailWarning, LogOut, GraduationCap } from 'lucide-react';
 
 const AppContent: React.FC = () => {
   const { user, isAdmin, isLoading, logout } = useAuth();
+  const { unreadAnnouncements, hasSyncedAuthenticated, markAnnouncementRead, markAllAnnouncementsRead } = useData();
+  const [entryGateClearedUserId, setEntryGateClearedUserId] = useState<string | null>(null);
+  const [syncReadyFallback, setSyncReadyFallback] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setEntryGateClearedUserId(null);
+      setSyncReadyFallback(false);
+      return;
+    }
+    const timer = setTimeout(() => setSyncReadyFallback(true), 1800);
+    return () => clearTimeout(timer);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user && hasSyncedAuthenticated && unreadAnnouncements.length === 0) {
+      setEntryGateClearedUserId(user.id);
+    }
+  }, [user?.id, hasSyncedAuthenticated, unreadAnnouncements.length]);
+
+  const readyToCheckAnnouncements = hasSyncedAuthenticated || syncReadyFallback;
+  const isEntryGateCleared = Boolean(user && entryGateClearedUserId === user.id);
+  const shouldShowUnreadAnnouncements =
+    Boolean(user && (isAdmin || user.isEmailVerified)) &&
+    readyToCheckAnnouncements &&
+    unreadAnnouncements.length > 0 &&
+    (!isAdmin || !isEntryGateCleared);
 
   // Helper to extract tab and optional param from URL hash
   const getRouteFromHash = (): { tab: string; param?: string } => {
@@ -416,6 +444,14 @@ const AppContent: React.FC = () => {
           onClose={() => setIsAiModalOpen(false)}
         />
       )}
+
+      {/* Mandatory Unread Announcements Gate on Login / Portal Entry */}
+      <UnreadAnnouncementsModal
+        isOpen={shouldShowUnreadAnnouncements}
+        announcements={unreadAnnouncements}
+        onMarkRead={markAnnouncementRead}
+        onMarkAllRead={markAllAnnouncementsRead}
+      />
     </div>
   );
 };

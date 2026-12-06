@@ -1119,6 +1119,7 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
       venues: [],
       assignments: [],
       announcements: [],
+      readAnnouncementIds: [],
       notes: [],
       users: [],
       payments: [],
@@ -1128,7 +1129,9 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     };
   }
 
-  const isAdmin = callerUser.role === 'admin' && callerUser.email?.trim().toLowerCase() === ADMIN_EMAIL;
+  const callerId = callerUser.id;
+  const callerEmail = callerUser.email.trim().toLowerCase();
+  const isAdmin = callerUser.role === 'admin' && callerEmail === ADMIN_EMAIL;
   const isApproved = isAdmin || callerUser.paymentStatus === 'APPROVED';
 
   // Redact note download URLs for unpaid students at backend level!
@@ -1140,13 +1143,19 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
         locked: true,
       }));
 
-  const [users, payments, submissions, complaints, auditLogs] = await Promise.all([
+  const [users, payments, submissions, complaints, auditLogs, readAnnouncementsMap] = await Promise.all([
     readKey(store, 'users', [INITIAL_ADMIN_USER]),
     readKey(store, 'payments', []),
     readKey(store, 'submissions', []),
     readKey(store, 'complaints', []),
     isAdmin ? readKey(store, 'auditLogs', []) : Promise.resolve([]),
+    readKey(store, 'private_read_announcements', {}),
   ]);
+
+  const validAnnouncementIds = new Set(announcements.map((a) => a.id));
+  const readAnnouncementIds = Array.isArray(readAnnouncementsMap?.[callerEmail])
+    ? readAnnouncementsMap[callerEmail].filter((id) => validAnnouncementIds.has(id))
+    : [];
 
   if (isAdmin) {
     const secrets = await getServerSecrets();
@@ -1162,6 +1171,7 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
       venues,
       assignments,
       announcements,
+      readAnnouncementIds,
       users,
       payments,
       submissions,
@@ -1178,8 +1188,6 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
   }
 
   // Strictly isolate personal records for student callers!
-  const callerId = callerUser.id;
-  const callerEmail = callerUser.email.trim().toLowerCase();
   return {
     unchanged: false,
     version: meta.version,
@@ -1191,6 +1199,7 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     venues,
     assignments,
     announcements,
+    readAnnouncementIds,
     users: users.filter((u) => u.id === callerId || u.email?.trim().toLowerCase() === callerEmail),
     payments: payments.filter((p) => p.studentId === callerId || p.studentEmail?.trim().toLowerCase() === callerEmail),
     submissions: submissions.filter(
@@ -2018,6 +2027,38 @@ export async function deleteAnnouncementRecord(id, adminUser) {
   return { success: true, deleted: existing, meta };
 }
 
+export async function markAnnouncementsReadRecord({ announcementIds, id, markAll = false } = {}, callerUser) {
+  if (!callerUser || !callerUser.email) {
+    return { success: false, error: 'Authentication required to mark announcements read.' };
+  }
+  const store = await ensureInitialized();
+  const callerEmail = callerUser.email.trim().toLowerCase();
+  const announcements = await readKey(store, 'announcements', INITIAL_ANNOUNCEMENTS);
+  const validIds = new Set(announcements.map((a) => a.id));
+  const readMap = await readKey(store, 'private_read_announcements', {});
+  const existing = Array.isArray(readMap[callerEmail])
+    ? readMap[callerEmail].filter((itemId) => validIds.has(itemId))
+    : [];
+  const nextSet = new Set(existing);
+
+  if (markAll) {
+    announcements.forEach((a) => nextSet.add(a.id));
+  } else {
+    const idsToMark = Array.isArray(announcementIds) ? announcementIds : id ? [id] : [];
+    idsToMark.forEach((itemId) => {
+      if (itemId && validIds.has(String(itemId))) {
+        nextSet.add(String(itemId));
+      }
+    });
+  }
+
+  const nextList = Array.from(nextSet);
+  readMap[callerEmail] = nextList;
+  await writeKey(store, 'private_read_announcements', readMap);
+  const meta = await bumpVersion(store);
+  return { success: true, readAnnouncementIds: nextList, meta };
+}
+
 export async function updateCourseRepRecord(updates, adminUser) {
   const store = await ensureInitialized();
   const current = await readKey(store, 'courseRep', INITIAL_COURSE_REP);
@@ -2279,68 +2320,13 @@ export async function updateOwnProfileRecord(updates, callerUser) {
   }
 }
 
-export async function submitAssignmentWorkRecord(input, callerUser) {
-  const store = await ensureInitialized();
-  const assignments = await readKey(store, 'assignments', []);
-  const targetAssign = assignments.find((a) => a.id === input.assignmentId);
-  if (!targetAssign) {
-    return { success: false, error: 'Target assignment not found.' };
-  }
-
-  let fileUrl = input.fileUrl || '';
-  let fileName = input.fileName || 'submission.pdf';
-  let fileSize = input.fileSize || '200 KB';
-  let storagePath = '';
-  let newlyUploadedFileId = '';
-
-  if (input.fileBase64) {
-    const saved = await saveUploadedFile({
-      fileName,
-      mimeType: input.mimeType || 'application/pdf',
-      base64Data: input.fileBase64,
-      uploadedBy: callerUser.email,
-      bucketId: 'assignment-attachments',
-      ownerFolder: callerUser.id,
-      isPublic: false,
-    });
-    if (saved.error) return { success: false, error: saved.error };
-    fileUrl = saved.fileUrl;
-    fileName = saved.fileName;
-    fileSize = saved.fileSize;
-    storagePath = saved.storagePath || '';
-    newlyUploadedFileId = saved.fileId;
-  }
-
-  const submissions = await readKey(store, 'submissions', []);
-  const newSub = {
-    id: 'sub-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex'),
-    assignmentId: targetAssign.id,
-    courseCode: targetAssign.courseCode,
-    assignmentTitle: targetAssign.title,
-    studentId: callerUser.id,
-    studentEmail: callerUser.email,
-    studentName: callerUser.fullName,
-    matricNumber: callerUser.matricNumber,
-    fileUrl,
-    fileName,
-    fileSize,
-    storagePath: storagePath || undefined,
-    remarks: input.remarks ? String(input.remarks).trim() : undefined,
-    submittedAt: new Date().toISOString(),
+export async function submitAssignmentWorkRecord(_input, _callerUser) {
+  return {
+    success: false,
+    disabled: true,
+    error:
+      'Online assignment submission through the website is disabled. View assignment instructions and deadlines here and submit as instructed by your lecturer.',
   };
-
-  // Replace only this student's own prior submission for the same assignment
-  const filtered = submissions.filter(
-    (s) => !(s.assignmentId === targetAssign.id && s.studentId === callerUser.id)
-  );
-  try {
-    await writeKey(store, 'submissions', [newSub, ...filtered]);
-    const meta = await bumpVersion(store);
-    return { success: true, record: newSub, meta };
-  } catch (err) {
-    if (newlyUploadedFileId) await deleteUploadedFile(newlyUploadedFileId);
-    return { success: false, error: err?.message || 'Failed to save submission.' };
-  }
 }
 
 export async function gradeSubmissionRecord({ id, grade, feedback }, adminUser) {
