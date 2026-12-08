@@ -7,10 +7,14 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
-    @apply bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 font-sans overflow-x-hidden;
+    @apply bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 font-sans;
+    overflow-x: clip;
+    max-width: 100%;
     -webkit-tap-highlight-color: transparent;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }

@@ -111,11 +111,11 @@ export const ActionPreviewCard: React.FC<Props> = ({ action, onConfirm, onCancel
 
       <div className="bg-white dark:bg-slate-900/90 rounded-2xl p-3 mb-3 border border-slate-200/80 dark:border-white/10 text-xs space-y-1.5">
         {Object.entries(action.details).map(([key, val]) => (
-          <div key={key} className="flex justify-between items-center gap-3 py-0.5">
+          <div key={key} className="flex flex-wrap justify-between items-start gap-x-3 gap-y-0.5 py-0.5">
             <span className="text-slate-500 dark:text-slate-400 capitalize">
               {key.replace(/([A-Z])/g, ' $1')}:
             </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[200px]">
+            <span className="font-semibold text-slate-900 dark:text-slate-100 break-all sm:truncate sm:max-w-[220px]">
               {typeof val === 'object' ? JSON.stringify(val) : String(val)}
             </span>
           </div>

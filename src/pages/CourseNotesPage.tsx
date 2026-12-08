@@ -119,9 +119,9 @@ export const CourseNotesPage: React.FC<Props> = ({
         })}
       </div>
 
-      <div className="ios-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1.5">
+      <div className="ios-surface p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <span className="text-[11px] font-bold text-royal-700 dark:text-royal-300 bg-royal-50 dark:bg-royal-950/60 px-2.5 py-0.5 rounded-lg border border-royal-200/70 dark:border-royal-800/60">
               {currentCourse.code}
             </span>
@@ -130,7 +130,7 @@ export const CourseNotesPage: React.FC<Props> = ({
               {currentCourse.creditUnits} Credit Units
             </span>
           </div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white break-words">
             {currentCourse.title}
           </h2>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-2xl leading-relaxed">
@@ -191,16 +191,16 @@ export const CourseNotesPage: React.FC<Props> = ({
           courseNotes.map((note) => (
             <div
               key={note.id}
-              className="ios-surface p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-royal-400/50 transition"
+              className="ios-surface p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-royal-400/50 transition"
             >
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-royal-50 dark:bg-royal-950/70 border border-royal-100 dark:border-royal-800/60 flex flex-col items-center justify-center text-royal-700 dark:text-royal-300 flex-shrink-0">
+              <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-royal-50 dark:bg-royal-950/70 border border-royal-100 dark:border-royal-800/60 flex flex-col items-center justify-center text-royal-700 dark:text-royal-300 flex-shrink-0">
                   <span className="text-[10px] uppercase font-bold text-royal-500 dark:text-royal-400">Lec</span>
-                  <span className="text-lg font-black leading-none">{note.lectureNumber}</span>
+                  <span className="text-base sm:text-lg font-black leading-none">{note.lectureNumber}</span>
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mb-1">
                     <span className="text-xs font-bold text-royal-700 dark:text-royal-400">{note.courseCode}</span>
                     <span className="text-xs text-slate-400">•</span>
                     <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
@@ -211,7 +211,7 @@ export const CourseNotesPage: React.FC<Props> = ({
                     <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{note.fileSize}</span>
                   </div>
 
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1 break-words">
                     {note.topic}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 max-w-2xl leading-relaxed">
@@ -220,7 +220,7 @@ export const CourseNotesPage: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 self-end md:self-center flex-shrink-0 pt-2 md:pt-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 w-full md:w-auto flex-shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-white/10">
                 {canAccess ? (
                   <>
                     <button

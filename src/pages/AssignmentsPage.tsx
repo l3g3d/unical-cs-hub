@@ -236,14 +236,14 @@ export const AssignmentsPage: React.FC = () => {
                   onClick={() => {
                     setSelectedAssignment(assign);
                   }}
-                  className={`ios-surface p-5 cursor-pointer transition flex flex-col justify-between ${
+                  className={`ios-surface p-4 sm:p-5 cursor-pointer transition flex flex-col justify-between ${
                     isSelected
                       ? 'border-royal-500 ring-2 ring-royal-500/20'
                       : 'hover:border-royal-300 dark:hover:border-royal-600/60'
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-[11px] bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2.5 py-0.5 rounded-lg">
                           {assign.courseCode}
@@ -309,7 +309,7 @@ export const AssignmentsPage: React.FC = () => {
         {/* Right Col: Detail + Student Upload */}
         <div>
           {selectedAssignment ? (
-            <div className="ios-surface p-6 space-y-4 sticky top-24">
+            <div className="ios-surface p-4 sm:p-6 space-y-4 lg:sticky lg:top-24">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-[11px] bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2.5 py-0.5 rounded-lg">
                   {selectedAssignment.courseCode}
@@ -471,7 +471,7 @@ export const AssignmentsPage: React.FC = () => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Submission Deadline

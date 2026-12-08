@@ -158,8 +158,8 @@ export const ProfilePage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-4xl mx-auto animate-fade-in">
       {/* Apple Account Hero Card */}
-      <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white rounded-[28px] p-6 sm:p-8 shadow-ios border border-white/10">
-        <div className="flex flex-col sm:flex-row items-center gap-5">
+      <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white rounded-[28px] p-5 sm:p-8 shadow-ios border border-white/10">
+        <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
           <div className="w-20 h-20 rounded-[24px] bg-royal-600 flex items-center justify-center text-white text-2xl font-black border-2 border-white/25 shadow-md overflow-hidden flex-shrink-0">
             {existingAvatarUrl ? (
               <img src={existingAvatarUrl} alt={user?.fullName || 'User'} className="w-full h-full object-cover" />
@@ -168,9 +168,9 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
 
-          <div className="text-center sm:text-left">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">{user?.fullName}</h1>
-            <p className="text-xs text-slate-300 mt-1">
+          <div className="text-center sm:text-left min-w-0 w-full">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white break-words">{user?.fullName}</h1>
+            <p className="text-xs text-slate-300 mt-1 break-words">
               Matric No: <span className="font-mono font-bold text-white">{user?.matricNumber}</span>
             </p>
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-2.5">
@@ -185,7 +185,7 @@ export const ProfilePage: React.FC = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Personal Details */}
-        <div className="ios-surface p-6">
+        <div className="ios-surface p-4 sm:p-6">
           <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Personal Details</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
             Update your display name and profile picture.
@@ -256,7 +256,7 @@ export const ProfilePage: React.FC = () => {
                   <span>{avatarError}</span>
                 </div>
               )}
-              <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 rounded-2xl">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 rounded-2xl">
                 <div className="w-14 h-14 rounded-2xl bg-royal-600 flex items-center justify-center text-white font-bold overflow-hidden border border-white/15 flex-shrink-0">
                   {displayedAvatar ? (
                     <img src={displayedAvatar} alt="Avatar Preview" className="w-full h-full object-cover" />
@@ -264,7 +264,7 @@ export const ProfilePage: React.FC = () => {
                     <Camera className="w-6 h-6 text-royal-200" />
                   )}
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap gap-2">
                     <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs transition ios-press">
                       <Upload className="w-3.5 h-3.5" />
@@ -307,7 +307,7 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {/* Change Password */}
-        <div className="ios-surface p-6">
+        <div className="ios-surface p-4 sm:p-6">
           <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Security & Password</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
             Keep your portal credentials protected.
@@ -383,7 +383,7 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Appearance Selector */}
-      <div className="ios-surface p-6">
+      <div className="ios-surface p-4 sm:p-6">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">Appearance & Interface Theme</h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
           Choose Light or Dark appearance across UNICAL CS HUB.
@@ -429,14 +429,14 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Active Signed Session */}
-      <div className="ios-surface p-6">
+      <div className="ios-surface p-4 sm:p-6">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">Active Authenticated Session</h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
           Current browser session verified via signed token.
         </p>
 
-        <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
             <div className="p-2.5 rounded-xl bg-royal-100 dark:bg-royal-950/70 text-royal-700 dark:text-royal-300 flex-shrink-0">
               <Smartphone className="w-4 h-4" />
             </div>
@@ -447,12 +447,12 @@ export const ProfilePage: React.FC = () => {
                   Active Token
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-md mt-0.5">
-                {typeof navigator !== 'undefined' ? navigator.platform : 'Web Client'} • Authenticated as {user?.email}
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 break-words mt-0.5">
+                {typeof navigator !== 'undefined' ? navigator.platform : 'Web Client'} • Authenticated as <span className="break-all">{user?.email}</span>
               </div>
             </div>
           </div>
-          <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] flex-shrink-0">
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] flex-shrink-0 self-start sm:self-center">
             Verified
           </span>
         </div>

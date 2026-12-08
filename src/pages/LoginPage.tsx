@@ -62,12 +62,12 @@ export const LoginPage: React.FC<Props> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-14 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
       <button
         type="button"
         onClick={toggleTheme}
         aria-label="Toggle appearance"
-        className="fixed top-4 right-4 w-10 h-10 rounded-full bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center ios-press"
+        className="fixed top-4 right-4 z-20 w-10 h-10 rounded-full bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center ios-press"
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </button>
@@ -84,8 +84,8 @@ export const LoginPage: React.FC<Props> = ({
         </p>
       </div>
 
-      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="ios-surface py-7 px-6 sm:px-9">
+      <div className="mt-6 sm:mt-7 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="ios-surface py-6 px-4 sm:py-7 sm:px-9">
           {sessionNotice && (
             <div className="mb-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs p-3.5 rounded-2xl flex items-start gap-2.5">
               <Info className="w-4 h-4 flex-shrink-0 mt-0.5" />

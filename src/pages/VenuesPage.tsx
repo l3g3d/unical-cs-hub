@@ -73,7 +73,7 @@ export const VenuesPage: React.FC = () => {
           return (
             <div
               key={venue.id}
-              className={`ios-surface p-6 transition relative overflow-hidden flex flex-col justify-between ${
+              className={`ios-surface p-4 sm:p-6 transition relative overflow-hidden flex flex-col justify-between ${
                 venue.isChanged
                   ? 'border-amber-300/90 dark:border-amber-600/60 ring-2 ring-amber-200/40 dark:ring-amber-900/30'
                   : ''

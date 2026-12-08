@@ -41,7 +41,7 @@ export const Sidebar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi }) 
   ];
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-white/80 dark:bg-navy-900/75 backdrop-blur-xl text-slate-700 dark:text-slate-300 border-r border-slate-200/80 dark:border-navy-800 h-[calc(100vh-4rem)] sticky top-16 select-none">
+    <aside className="hidden md:flex flex-col md:w-56 lg:w-64 flex-shrink-0 bg-white/80 dark:bg-navy-900/75 backdrop-blur-xl text-slate-700 dark:text-slate-300 border-r border-slate-200/80 dark:border-navy-800 h-[calc(100vh-4rem)] sticky top-16 select-none">
       {/* iOS Sidebar Session Pill */}
       <div className="p-4 border-b border-slate-200/70 dark:border-navy-800">
         <div className="rounded-2xl bg-slate-100/90 dark:bg-navy-950/80 p-3 border border-slate-200/70 dark:border-navy-800">

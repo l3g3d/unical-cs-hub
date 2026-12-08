@@ -82,7 +82,7 @@ export const ForgotPasswordPage: React.FC<Props> = ({ onBackToLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <div className="w-16 h-16 rounded-[22px] bg-royal-600 flex items-center justify-center text-white mx-auto shadow-ios">
           <KeyRound className="w-8 h-8" />
@@ -95,8 +95,8 @@ export const ForgotPasswordPage: React.FC<Props> = ({ onBackToLogin }) => {
         </p>
       </div>
 
-      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="ios-surface py-7 px-6 sm:px-9">
+      <div className="mt-6 sm:mt-7 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="ios-surface py-6 px-4 sm:py-7 sm:px-9">
           {error && (
             <div className="mb-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs p-3.5 rounded-2xl flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -189,7 +189,7 @@ export const ForgotPasswordPage: React.FC<Props> = ({ onBackToLogin }) => {
                   onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
                   required
-                  className="w-full min-h-[48px] tracking-[0.35em] text-center font-mono text-xl font-bold bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
+                  className="w-full min-h-[48px] tracking-[0.22em] sm:tracking-[0.35em] text-center font-mono text-xl font-bold bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl py-2.5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
                 />
               </div>
 

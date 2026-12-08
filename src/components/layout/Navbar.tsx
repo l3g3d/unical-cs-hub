@@ -63,26 +63,26 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
 
   return (
     <header className="sticky top-0 z-40 pt-safe bg-navy-900/90 dark:bg-navy-950/90 backdrop-blur-xl border-b border-white/10 text-white shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
         {/* Brand Identity */}
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}
-          className="flex items-center gap-3 group flex-shrink-0 text-left min-h-[44px] active:scale-[0.98] transition"
+          className="flex items-center gap-2 sm:gap-3 group min-w-0 flex-shrink text-left min-h-[44px] active:scale-[0.98] transition"
         >
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-royal-500 to-royal-700 p-1.5 flex items-center justify-center border border-white/20 shadow-glow">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-royal-500 to-royal-700 p-1.5 flex items-center justify-center border border-white/20 shadow-glow flex-shrink-0">
             <GraduationCap className="w-5 h-5 text-white" />
           </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-extrabold tracking-tight text-white text-base sm:text-lg">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-extrabold tracking-tight text-white text-sm sm:text-lg truncate">
                 UNICAL CS HUB
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-royal-200 border border-white/15 uppercase">
+              <span className="hidden min-[360px]:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-royal-200 border border-white/15 uppercase flex-shrink-0">
                 100L
               </span>
             </div>
-            <p className="text-[11px] text-slate-300 hidden sm:block">
+            <p className="text-[11px] text-slate-300 hidden sm:block truncate">
               Department of Computer Science
             </p>
           </div>
@@ -197,12 +197,12 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
+        <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenAi}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-royal-600 to-royal-500 hover:from-royal-500 hover:to-royal-400 text-white text-xs font-semibold shadow-glow transition active:scale-[0.97]"
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-gradient-to-r from-royal-600 to-royal-500 hover:from-royal-500 hover:to-royal-400 text-white text-xs font-semibold shadow-glow transition active:scale-[0.97]"
             >
               <Bot className="w-4 h-4 text-white" />
               <span className="hidden sm:inline">AI Copilot</span>
@@ -244,7 +244,7 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden animate-fade-in">
+              <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[4.25rem] sm:top-full sm:mt-2 w-auto sm:w-96 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden animate-fade-in">
                 <div className="bg-navy-900 text-white px-4 py-3.5 flex items-center justify-between border-b border-navy-800">
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-royal-400" />
@@ -322,7 +322,7 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
             </button>
 
             {showProfileMenu && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden py-1.5 animate-fade-in">
+              <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden py-1.5 animate-fade-in">
                 <div className="px-4 py-3 border-b border-slate-100 dark:border-navy-800">
                   <p className="text-xs font-bold text-navy-950 dark:text-white truncate">{user?.fullName}</p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{user?.email}</p>

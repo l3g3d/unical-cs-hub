@@ -29,21 +29,21 @@ export const PdfViewerModal: React.FC<Props> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl w-full max-w-4xl h-[92vh] sm:h-[90vh] flex flex-col overflow-hidden border border-black/10 dark:border-white/10">
+      <div className="bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl w-full max-w-4xl h-[92dvh] sm:h-[90vh] flex flex-col overflow-hidden border border-black/10 dark:border-white/10">
         {/* Header */}
-        <div className="bg-navy-900 dark:bg-navy-950 text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
-          <div className="flex items-center gap-3 overflow-hidden">
+        <div className="bg-navy-900 dark:bg-navy-950 text-white px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2 border-b border-white/10">
+          <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
             <div className="w-10 h-10 rounded-2xl bg-royal-600/30 border border-royal-400/30 flex items-center justify-center text-royal-300 flex-shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <div className="overflow-hidden">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-royal-300 bg-white/10 px-2 py-0.5 rounded-lg">
                   {note.courseCode}
                 </span>
                 <span className="text-xs text-slate-300">Lecture {note.lectureNumber}</span>
               </div>
-              <h3 className="text-sm sm:text-base font-bold text-white truncate max-w-md">
+              <h3 className="text-sm sm:text-base font-bold text-white truncate">
                 {note.topic}
               </h3>
             </div>

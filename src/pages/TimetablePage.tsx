@@ -172,14 +172,14 @@ export const TimetablePage: React.FC = () => {
           filteredTimetable.map((item) => (
             <div
               key={item.id}
-              className="ios-surface p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-royal-400/50 transition"
+              className="ios-surface p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-royal-400/50 transition"
             >
-              <div className="flex items-start gap-4">
-                <div className="w-20 rounded-2xl bg-slate-100/90 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 p-2.5 text-center flex-shrink-0">
+              <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
+                <div className="w-16 sm:w-20 rounded-2xl bg-slate-100/90 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 p-2 sm:p-2.5 text-center flex-shrink-0">
                   <span className="text-[10px] font-bold uppercase text-royal-600 dark:text-royal-400 block">
                     {item.dayOfWeek.slice(0, 3)}
                   </span>
-                  <span className="font-mono text-sm font-black text-slate-900 dark:text-white block mt-0.5">
+                  <span className="font-mono text-xs sm:text-sm font-black text-slate-900 dark:text-white block mt-0.5">
                     {item.startTime}
                   </span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
@@ -187,8 +187,8 @@ export const TimetablePage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="font-bold text-[11px] bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2.5 py-0.5 rounded-lg">
                       {item.courseCode}
                     </span>
@@ -197,11 +197,11 @@ export const TimetablePage: React.FC = () => {
                     </span>
                   </div>
 
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
                     {item.courseTitle}
                   </h3>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 mt-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300 mt-2">
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <MapPin className="w-3.5 h-3.5 text-royal-600 dark:text-royal-400" />
                       {item.venue}
@@ -285,7 +285,7 @@ export const TimetablePage: React.FC = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Start Time</label>
               <input

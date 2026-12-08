@@ -53,7 +53,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
           </>
         }
         rightSlot={
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 min-w-[260px]">
+          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full md:w-auto md:min-w-[260px]">
             <div>
               <div className="text-[11px] text-slate-300 uppercase tracking-wider font-semibold mb-1.5">
                 Notes Access Status
@@ -64,7 +64,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             {!isApproved && (
               <button
                 onClick={() => onNavigate('payment')}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white text-xs font-bold transition shadow-sm ios-press"
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white text-xs font-bold transition shadow-sm ios-press"
               >
                 <CreditCard className="w-3.5 h-3.5" />
                 <span>Unlock ₦500</span>
@@ -105,19 +105,19 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
         {/* Left 2 Columns */}
         <div className="lg:col-span-2 space-y-6">
           {/* Quick Access to the 7 Courses */}
-          <div className="ios-surface p-5 sm:p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-600 dark:text-royal-400 flex items-center justify-center">
+          <div className="ios-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-600 dark:text-royal-400 flex items-center justify-center flex-shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
                   Your Seven 100L Courses
                 </h2>
               </div>
               <button
                 onClick={() => onNavigate('notes')}
-                className="min-h-[36px] text-xs font-semibold text-royal-600 dark:text-royal-400 hover:underline inline-flex items-center gap-1"
+                className="min-h-[36px] text-xs font-semibold text-royal-600 dark:text-royal-400 hover:underline inline-flex items-center gap-1 flex-shrink-0"
               >
                 <span>All notes</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -166,19 +166,19 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
           </div>
 
           {/* Timetable / Upcoming Classes */}
-          <div className="ios-surface p-5 sm:p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div className="ios-surface p-4 sm:p-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-shrink-0">
                   <Calendar className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
                   {upcomingClasses.length > 0 ? "Today's Class Schedule" : 'Upcoming Lectures'}
                 </h2>
               </div>
               <button
                 onClick={() => onNavigate('timetable')}
-                className="min-h-[36px] text-xs font-semibold text-royal-600 dark:text-royal-400 hover:underline inline-flex items-center gap-1"
+                className="min-h-[36px] text-xs font-semibold text-royal-600 dark:text-royal-400 hover:underline inline-flex items-center gap-1 flex-shrink-0"
               >
                 <span>Full timetable</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -196,15 +196,15 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
                     key={item.id}
                     className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="px-2.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold text-center min-w-[54px]">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="px-2.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold text-center min-w-[54px] flex-shrink-0">
                         <div>{item.dayOfWeek.slice(0, 3)}</div>
                         <div className="text-[10px] font-normal">{item.startTime}</div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900 dark:text-white">{item.courseCode}</span>
-                          <span className="text-xs text-slate-600 dark:text-slate-300 font-medium truncate max-w-xs">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-bold text-xs text-slate-900 dark:text-white flex-shrink-0">{item.courseCode}</span>
+                          <span className="text-xs text-slate-600 dark:text-slate-300 font-medium break-words">
                             {item.courseTitle}
                           </span>
                         </div>
@@ -240,7 +240,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
           </div>
 
           {/* Announcements */}
-          <div className="ios-surface p-5">
+          <div className="ios-surface p-4 sm:p-5">
             <div className="flex items-center gap-2 mb-3.5">
               <Megaphone className="w-4 h-4 text-royal-600 dark:text-royal-400" />
               <h3 className="font-bold text-xs uppercase tracking-wider text-slate-700 dark:text-slate-200">

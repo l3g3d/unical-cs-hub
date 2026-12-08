@@ -18,14 +18,14 @@ export const PageHeroBanner: React.FC<HeroProps> = ({
   subtitle,
   rightSlot,
 }) => (
-  <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy-900 via-navy-850 to-royal-950 text-white p-6 sm:p-8 shadow-ios border border-white/10">
+  <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy-900 via-navy-850 to-royal-950 text-white p-5 sm:p-8 shadow-ios border border-white/10">
     <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-royal-500/20 blur-3xl" />
     <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 rounded-full bg-royal-400/10 blur-3xl" />
 
-    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-      <div className="space-y-2 max-w-2xl">
+    <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
+      <div className="space-y-2 max-w-2xl min-w-0">
         {(badge || badgeText) && (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-royal-200 text-[11px] font-semibold border border-white/15">
+          <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-royal-200 text-[11px] font-semibold border border-white/15 max-w-full">
             {badge ? (
               badge
             ) : (
@@ -36,17 +36,17 @@ export const PageHeroBanner: React.FC<HeroProps> = ({
             )}
           </div>
         )}
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-white leading-tight">
+        <h1 className="text-xl sm:text-3xl font-extrabold tracking-[-0.025em] text-white leading-tight break-words">
           {title}
         </h1>
         {subtitle && (
-          <div className="text-xs sm:text-sm text-slate-300/95 leading-relaxed">
+          <div className="text-xs sm:text-sm text-slate-300/95 leading-relaxed break-words">
             {subtitle}
           </div>
         )}
       </div>
 
-      {rightSlot && <div className="flex-shrink-0">{rightSlot}</div>}
+      {rightSlot && <div className="w-full md:w-auto flex-shrink-0 max-w-full">{rightSlot}</div>}
     </div>
   </section>
 );
@@ -224,7 +224,7 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidth} bg-white dark:bg-navy-900 rounded-t-[28px] sm:rounded-[28px] border border-slate-200/80 dark:border-navy-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col`}
+        className={`w-full ${maxWidth} bg-white dark:bg-navy-900 rounded-t-[28px] sm:rounded-[28px] border border-slate-200/80 dark:border-navy-800 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col`}
       >
         {/* Mobile swipe pill indicator */}
         <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-white dark:bg-navy-900">
@@ -232,7 +232,7 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
         </div>
 
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-navy-800 flex items-center justify-between gap-3 bg-white/95 dark:bg-navy-900/95">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-navy-800 flex items-center justify-between gap-3 bg-white/95 dark:bg-navy-900/95">
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
               <div className="w-9 h-9 rounded-2xl bg-royal-50 dark:bg-royal-950/70 text-royal-600 dark:text-royal-400 flex items-center justify-center flex-shrink-0">
@@ -244,7 +244,7 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
                 {title}
               </h3>
               {subtitle && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 sm:truncate">
                   {subtitle}
                 </p>
               )}
@@ -262,7 +262,7 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto flex-1">{children}</div>
+        <div className={`p-4 sm:p-5 overflow-y-auto overflow-x-hidden flex-1 ${footer ? '' : 'pb-safe'}`}>{children}</div>
 
         {/* Optional Footer */}
         {footer && (

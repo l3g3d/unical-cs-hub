@@ -314,9 +314,9 @@ export const AiAssistantModal: React.FC<Props> = ({ isOpen, onClose }) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl w-full max-w-2xl h-[90vh] sm:h-[82vh] flex flex-col overflow-hidden border border-black/10 dark:border-white/10">
+      <div className="bg-white dark:bg-slate-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl w-full max-w-2xl h-[92dvh] sm:h-[82vh] flex flex-col overflow-hidden border border-black/10 dark:border-white/10">
         {/* Header */}
-        <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-royal-900 text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
+        <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-royal-900 text-white px-4 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-royal-500/25 border border-royal-400/40 flex items-center justify-center text-royal-200 flex-shrink-0">
               <Bot className="w-5 h-5" />
@@ -534,7 +534,7 @@ export const AiAssistantModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 ? `Tell AI what to do with ${attachedFile.fileName}…`
                 : 'Message CS HUB Agent…'
             }
-            className="flex-1 min-h-[42px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 rounded-2xl px-4 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
+            className="flex-1 min-w-0 min-h-[42px] bg-slate-100/90 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 rounded-2xl px-3.5 sm:px-4 py-2 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
           />
 
           <button

@@ -668,7 +668,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         rightSlot={
           <button
             onClick={onOpenAi}
-            className="min-h-[46px] inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-royal-600 to-indigo-600 hover:from-royal-500 hover:to-indigo-500 text-white font-bold text-xs shadow-glow transition ios-press"
+            className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-royal-600 to-indigo-600 hover:from-royal-500 hover:to-indigo-500 text-white font-bold text-xs shadow-glow transition ios-press"
           >
             <Bot className="w-4 h-4 text-royal-200" />
             <span>Launch AI Agent</span>
@@ -735,45 +735,45 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {/* TAB 1: OVERVIEW */}
       {activeAdminTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="ios-surface p-5">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="ios-surface p-3.5 sm:p-5">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                 Total Students
               </div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white">{totalStudents}</div>
+              <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">{totalStudents}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">100L Computer Science</div>
             </div>
 
-            <div className="ios-surface p-5">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+            <div className="ios-surface p-3.5 sm:p-5">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                 Approved Access
               </div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{approvedPayments}</div>
+              <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">{approvedPayments}</div>
               <div className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-1">
                 ₦{totalRevenue.toLocaleString()} Collected
               </div>
             </div>
 
-            <div className="ios-surface p-5">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+            <div className="ios-surface p-3.5 sm:p-5">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                 Pending Proofs
               </div>
-              <div className="text-2xl font-black text-amber-600 dark:text-amber-400">{pendingPayments}</div>
+              <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400">{pendingPayments}</div>
               <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-1">Awaiting verification</div>
             </div>
 
-            <div className="ios-surface p-5">
-              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+            <div className="ios-surface p-3.5 sm:p-5">
+              <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                 Open Tickets
               </div>
-              <div className="text-2xl font-black text-royal-600 dark:text-royal-400">{openComplaintsCount}</div>
+              <div className="text-xl sm:text-2xl font-black text-royal-600 dark:text-royal-400">{openComplaintsCount}</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Support desk queue</div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Quick Broadcast Announcement */}
-            <div className="ios-surface p-6 space-y-4">
+            <div className="ios-surface p-4 sm:p-6 space-y-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-600 dark:text-royal-400 flex items-center justify-center">
                   <Megaphone className="w-4 h-4" />
@@ -800,14 +800,14 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               )}
 
               <form onSubmit={handlePublishAnnouncement} className="space-y-3 text-xs">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
                     value={annTitle}
                     onChange={(e) => setAnnTitle(e.target.value)}
                     placeholder="Announcement title…"
                     required
-                    className="col-span-2 min-h-[42px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-2 text-slate-900 dark:text-white"
+                    className="sm:col-span-2 min-h-[42px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-2 text-slate-900 dark:text-white"
                   />
                   <select
                     value={annPriority}
@@ -865,7 +865,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             </div>
 
             {/* Recent Audit Logs */}
-            <div className="ios-surface p-6">
+            <div className="ios-surface p-4 sm:p-6">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3.5">
                 Recent Administrative Activity
               </h3>
@@ -873,7 +873,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                 {auditLogs.slice(0, 8).map((log) => (
                   <div
                     key={log.id}
-                    className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-3"
+                    className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-3"
                   >
                     <div className="min-w-0">
                       <span className="font-bold text-royal-700 dark:text-royal-400">
@@ -927,89 +927,162 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                 No {paymentFilter === 'ALL' ? '' : paymentFilter.toLowerCase()} payment submissions found.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] border-b border-slate-200 dark:border-white/10">
-                    <tr>
-                      <th className="py-3 px-4">Student</th>
-                      <th className="py-3 px-4">Bank / Sender</th>
-                      <th className="py-3 px-4">Reference</th>
-                      <th className="py-3 px-4">Receipt</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-white/10">
-                    {filteredPayments.map((p) => {
-                      const proof = p.proofReceiptUrl || p.proofImageUrl;
-                      return (
-                        <tr key={p.id}>
-                          <td className="py-3 px-4">
-                            <div className="font-bold text-slate-900 dark:text-white">{p.studentName}</div>
-                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                              {p.matricNumber}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-slate-800 dark:text-slate-200">{p.bankName}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{p.senderName}</div>
-                          </td>
-                          <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                            {p.transactionReference}
-                          </td>
-                          <td className="py-3 px-4">
-                            {proof ? (
+              <>
+                {/* Mobile stacked payment verification cards */}
+                <div className="md:hidden divide-y divide-slate-100 dark:divide-white/10">
+                  {filteredPayments.map((p) => {
+                    const proof = p.proofReceiptUrl || p.proofImageUrl;
+                    return (
+                      <div key={p.id} className="p-4 space-y-2.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white break-words">{p.studentName}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{p.matricNumber}</div>
+                          </div>
+                          <PaymentStatusBadge status={p.status} size="sm" />
+                        </div>
+
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                          <div>
+                            <span className="font-semibold">{p.bankName}</span> • {p.senderName}
+                          </div>
+                          <div className="font-mono break-all text-slate-500 dark:text-slate-400">
+                            Ref: {p.transactionReference}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          {proof ? (
+                            <button
+                              type="button"
+                              onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
+                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Receipt</span>
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">No file</span>
+                          )}
+
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            {p.status !== 'APPROVED' && (
                               <button
                                 type="button"
-                                onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
-                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
+                                disabled={busyId === p.id}
+                                onClick={() => runPaymentApprove(p.id)}
+                                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 disabled:opacity-50 ios-press"
                               >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>Receipt</span>
+                                {busyId === p.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                <span>Approve</span>
                               </button>
-                            ) : (
-                              <span className="text-slate-400 text-[11px]">No file</span>
                             )}
-                          </td>
-                          <td className="py-3 px-4">
-                            <PaymentStatusBadge status={p.status} size="sm" />
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {p.status !== 'APPROVED' && (
+                            {p.status === 'PENDING' && (
+                              <button
+                                type="button"
+                                disabled={busyId === p.id}
+                                onClick={() => setRejectionModalId(p.id)}
+                                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 ios-press"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                                <span>Reject</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] border-b border-slate-200 dark:border-white/10">
+                      <tr>
+                        <th className="py-3 px-4">Student</th>
+                        <th className="py-3 px-4">Bank / Sender</th>
+                        <th className="py-3 px-4">Reference</th>
+                        <th className="py-3 px-4">Receipt</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/10">
+                      {filteredPayments.map((p) => {
+                        const proof = p.proofReceiptUrl || p.proofImageUrl;
+                        return (
+                          <tr key={p.id}>
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-slate-900 dark:text-white">{p.studentName}</div>
+                              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                {p.matricNumber}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-slate-800 dark:text-slate-200">{p.bankName}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">{p.senderName}</div>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                              {p.transactionReference}
+                            </td>
+                            <td className="py-3 px-4">
+                              {proof ? (
                                 <button
                                   type="button"
-                                  disabled={busyId === p.id}
-                                  onClick={() => runPaymentApprove(p.id)}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 disabled:opacity-50 ios-press"
+                                  onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
+                                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
                                 >
-                                  {busyId === p.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Check className="w-3.5 h-3.5" />
-                                  )}
-                                  <span>Approve</span>
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Receipt</span>
                                 </button>
+                              ) : (
+                                <span className="text-slate-400 text-[11px]">No file</span>
                               )}
-                              {p.status === 'PENDING' && (
-                                <button
-                                  type="button"
-                                  disabled={busyId === p.id}
-                                  onClick={() => setRejectionModalId(p.id)}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 ios-press"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                  <span>Reject</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <PaymentStatusBadge status={p.status} size="sm" />
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {p.status !== 'APPROVED' && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === p.id}
+                                    onClick={() => runPaymentApprove(p.id)}
+                                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1 disabled:opacity-50 ios-press"
+                                  >
+                                    {busyId === p.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Check className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Approve</span>
+                                  </button>
+                                )}
+                                {p.status === 'PENDING' && (
+                                  <button
+                                    type="button"
+                                    disabled={busyId === p.id}
+                                    onClick={() => setRejectionModalId(p.id)}
+                                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center gap-1 ios-press"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1019,7 +1092,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {activeAdminTab === 'notes' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Verified Sequential Upload Card */}
-          <div className="ios-surface p-6 h-fit">
+          <div className="ios-surface p-4 sm:p-6 h-fit">
             <div className="flex items-center gap-2.5 mb-3 pb-3 border-b border-slate-100 dark:border-white/10">
               <Upload className="w-5 h-5 text-royal-600 dark:text-royal-400" />
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Upload Academic Material</h3>
@@ -1133,7 +1206,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           </div>
 
           {/* Permanent Published Notes Table/List */}
-          <div className="lg:col-span-2 ios-surface p-6 space-y-4">
+          <div className="lg:col-span-2 ios-surface p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Published Course Notes ({notes.length})
@@ -1220,7 +1293,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Quick Add Class */}
-            <div className="ios-surface p-6 h-fit">
+            <div className="ios-surface p-4 sm:p-6 h-fit">
               <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3">Add Weekly Class</h3>
               {ttError && (
                 <div className="mb-3 p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
@@ -1255,7 +1328,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                     </option>
                   ))}
                 </select>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="time"
                     value={ttStart}
@@ -1299,7 +1372,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             </div>
 
             {/* Existing Classes */}
-            <div className="lg:col-span-2 ios-surface p-6">
+            <div className="lg:col-span-2 ios-surface p-4 sm:p-6">
               <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3">
                 Weekly Timetable ({timetable.length})
               </h3>
@@ -1309,13 +1382,13 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                     key={tt.id}
                     className="p-3.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 rounded-2xl flex items-center justify-between gap-3"
                   >
-                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                      <span className="font-bold text-royal-700 dark:text-royal-300 w-20">{tt.dayOfWeek}</span>
+                    <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                      <span className="font-bold text-royal-700 dark:text-royal-300 sm:w-20">{tt.dayOfWeek}</span>
                       <span className="font-mono bg-white dark:bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-white/10">
                         {tt.startTime}–{tt.endTime}
                       </span>
                       <span className="font-bold text-slate-900 dark:text-white">{tt.courseCode}</span>
-                      <span className="text-slate-500 dark:text-slate-400 truncate">• {tt.venue}</span>
+                      <span className="text-slate-500 dark:text-slate-400 break-words">• {tt.venue}</span>
                     </div>
                     <button
                       type="button"
@@ -1341,7 +1414,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           </div>
 
           {/* Lecture Venues Management */}
-          <div className="ios-surface p-6">
+          <div className="ios-surface p-4 sm:p-6">
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-4">
               Lecture Venues & Relocations
             </h3>
@@ -1355,7 +1428,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-royal-700 dark:text-royal-300">{v.courseCode}</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {v.isChanged && (
                           <span className="text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">
                             Relocated
@@ -1443,7 +1516,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {activeAdminTab === 'assignments' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="ios-surface p-6 h-fit">
+            <div className="ios-surface p-4 sm:p-6 h-fit">
               <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-white/10">
                 <FileCheck2 className="w-5 h-5 text-royal-600 dark:text-royal-400" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">Post Course Assignment</h3>
@@ -1485,7 +1558,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   className="w-full min-h-[42px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-2 text-slate-900 dark:text-white"
                 />
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="datetime-local"
                     value={assignDueDate}
@@ -1614,7 +1687,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-1.5 flex-shrink-0">
+                                <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto flex-shrink-0">
                                   <input
                                     type="number"
                                     min={0}
@@ -1627,7 +1700,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                                       }))
                                     }
                                     placeholder={`/${assign.maxScore}`}
-                                    className="w-16 min-h-[34px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-2 text-slate-900 dark:text-white"
+                                    className="w-16 min-h-[36px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-2 text-slate-900 dark:text-white"
                                   />
                                   <input
                                     type="text"
@@ -1639,7 +1712,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                                       }))
                                     }
                                     placeholder="Feedback"
-                                    className="w-28 min-h-[34px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-2 text-slate-900 dark:text-white"
+                                    className="flex-1 sm:flex-none min-w-[100px] sm:w-28 min-h-[36px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-2 text-slate-900 dark:text-white"
                                   />
                                   <button
                                     type="button"
@@ -1650,7 +1723,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                                       if (r.success) notifyAction('success', `Graded ${sub.studentName}.`);
                                       else notifyAction('error', r.error || 'Failed to save grade.');
                                     }}
-                                    className="min-h-[34px] px-3 rounded-xl bg-royal-600 text-white font-semibold ios-press"
+                                    className="min-h-[36px] px-3 rounded-xl bg-royal-600 text-white font-semibold ios-press"
                                   >
                                     Save
                                   </button>
@@ -1694,7 +1767,98 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           </div>
 
           <div className="ios-surface overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile stacked student cards */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-white/10">
+              {filteredStudents
+                .filter((u) => u.role === 'student')
+                .map((st) => (
+                  <div key={st.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 dark:text-white break-words">{st.fullName}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono break-all">
+                        {st.matricNumber} • {st.email}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {st.isEmailVerified ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="w-3 h-3" /> Verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300">
+                          Unverified
+                        </span>
+                      )}
+                      <PaymentStatusBadge status={st.paymentStatus || 'UNPAID'} size="sm" />
+                      {st.isBanned ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300">
+                          <UserX className="w-3 h-3" /> Banned
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          <UserCheck className="w-3 h-3" /> Active
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setInspectingStudentId(st.id)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
+                      >
+                        Dossier
+                      </button>
+                      {st.paymentStatus !== 'APPROVED' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === `access-${st.id}`}
+                          onClick={() => runAccessChange(st.id, 'APPROVED')}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-semibold ios-press"
+                        >
+                          Unlock
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === `access-${st.id}`}
+                          onClick={() => runAccessChange(st.id, 'UNPAID')}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold ios-press"
+                        >
+                          Revoke
+                        </button>
+                      )}
+                      {st.isBanned ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const r = await unbanUser(st.id);
+                            if (r.success) notifyAction('success', `${st.fullName} unbanned.`);
+                            else notifyAction('error', r.error || 'Could not unban.');
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-semibold ios-press"
+                        >
+                          Unban
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBanModalStudentId(st.id);
+                            setBanReasonInput('');
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold ios-press"
+                        >
+                          Ban
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] border-b border-slate-200 dark:border-white/10">
                   <tr>
@@ -1811,19 +1975,19 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             <div className="ios-surface p-12 text-center text-xs text-slate-400">No support tickets filed yet.</div>
           ) : (
             complaints.map((c) => (
-              <div key={c.id} className="ios-surface p-5 space-y-3 text-xs">
+              <div key={c.id} className="ios-surface p-4 sm:p-5 space-y-3 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="font-bold bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2 py-0.5 rounded-lg">
                         {c.category}
                       </span>
                       <span className="text-slate-400">•</span>
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-500 dark:text-slate-400 break-words">
                         {c.studentName} ({c.matricNumber})
                       </span>
                     </div>
-                    <h4 className="font-bold text-sm text-slate-900 dark:text-white">{c.subject}</h4>
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white break-words">{c.subject}</h4>
                   </div>
 
                   <select
@@ -1861,7 +2025,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   </div>
                 )}
 
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={complaintReplyMap[c.id] || ''}
@@ -1869,7 +2033,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                       setComplaintReplyMap((prev) => ({ ...prev, [c.id]: e.target.value }))
                     }
                     placeholder="Write official reply…"
-                    className="flex-1 min-h-[40px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3.5 text-slate-900 dark:text-white"
+                    className="flex-1 min-w-0 min-h-[40px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3.5 text-slate-900 dark:text-white"
                   />
                   <button
                     type="button"
@@ -1898,7 +2062,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {/* TAB 8: COURSE REP PROFILE & PICTURE UPLOAD */}
       {activeAdminTab === 'rep' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="ios-surface p-6">
+          <div className="ios-surface p-4 sm:p-6">
             <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
               Update Course Representative Profile
             </h3>
@@ -1962,7 +2126,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                     <span>{repPhotoFileError}</span>
                   </div>
                 )}
-                <div className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 rounded-2xl">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-white/10 rounded-2xl">
                   <div className="w-16 h-16 rounded-2xl bg-royal-600 overflow-hidden border border-white/20 flex-shrink-0">
                     {repPreviewSrc ? (
                       <img src={repPreviewSrc} alt="Rep Preview" className="w-full h-full object-cover" />
@@ -1972,7 +2136,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                       </div>
                     )}
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold transition ios-press">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{pendingRepPhoto ? 'Photo Ready' : 'Choose Picture'}</span>
@@ -1983,7 +2147,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                         className="hidden"
                       />
                     </label>
-                    <p className="text-[10px] text-slate-400 mt-1">
+                    <p className="text-[10px] text-slate-400 mt-1 truncate">
                       {pendingRepPhoto ? pendingRepPhoto.fileName : 'PNG, JPG, WEBP up to 3MB'}
                     </p>
                   </div>
@@ -2014,9 +2178,9 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {activeAdminTab === 'email' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="ios-surface p-6 space-y-4 h-fit">
+            <div className="ios-surface p-4 sm:p-6 space-y-4 h-fit">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Mail className="w-5 h-5 text-royal-600 dark:text-royal-400" />
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">Brevo Email OTP</h3>
                 </div>
@@ -2069,7 +2233,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               </button>
             </div>
 
-            <div className="lg:col-span-2 ios-surface p-6 space-y-4">
+            <div className="lg:col-span-2 ios-surface p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">OTP Dispatch History</h3>
                 <span className="text-xs font-bold text-royal-700 dark:text-royal-300 bg-royal-50 dark:bg-royal-950/60 px-3 py-1 rounded-full">
@@ -2080,38 +2244,58 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               {emailLogs.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-8">No OTP email dispatches recorded yet.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px]">
-                      <tr>
-                        <th className="py-2.5 px-3">Recipient</th>
-                        <th className="py-2.5 px-3">Type</th>
-                        <th className="py-2.5 px-3">Provider</th>
-                        <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 px-3 text-right">Time</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-white/10">
-                      {emailLogs.map((log) => (
-                        <tr key={log.id}>
-                          <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">{log.to}</td>
-                          <td className="py-2.5 px-3 font-mono text-[11px]">{log.type}</td>
-                          <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">{log.provider}</td>
-                          <td className="py-2.5 px-3 font-bold text-emerald-600 dark:text-emerald-400">{log.status}</td>
-                          <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-400">
-                            {new Date(log.timestamp).toLocaleTimeString()}
-                          </td>
+                <>
+                  <div className="md:hidden space-y-2.5">
+                    {emailLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="p-3 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-white break-all">{log.to}</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 flex-shrink-0">{log.status}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span className="font-mono">{log.type} • {log.provider}</span>
+                          <span className="font-mono">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px]">
+                        <tr>
+                          <th className="py-2.5 px-3">Recipient</th>
+                          <th className="py-2.5 px-3">Type</th>
+                          <th className="py-2.5 px-3">Provider</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3 text-right">Time</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-white/10">
+                        {emailLogs.map((log) => (
+                          <tr key={log.id}>
+                            <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">{log.to}</td>
+                            <td className="py-2.5 px-3 font-mono text-[11px]">{log.type}</td>
+                            <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">{log.provider}</td>
+                            <td className="py-2.5 px-3 font-bold text-emerald-600 dark:text-emerald-400">{log.status}</td>
+                            <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-400">
+                              {new Date(log.timestamp).toLocaleTimeString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
 
           {/* Gemini AI Engine */}
-          <div className="ios-surface p-6 space-y-4">
+          <div className="ios-surface p-4 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-royal-600 text-white flex items-center justify-center">
@@ -2136,7 +2320,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleTestAiConnection}
@@ -2194,7 +2378,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
 
       {/* TAB 10: AUDIT LOGS */}
       {activeAdminTab === 'audit' && (
-        <div className="ios-surface p-6 space-y-4">
+        <div className="ios-surface p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">Administrative Audit Logs</h3>
@@ -2222,7 +2406,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                 dlAnchor.setAttribute('download', 'unical_cs_hub_sanitized_backup.json');
                 dlAnchor.click();
               }}
-              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold ios-press"
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold ios-press"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Hub JSON</span>
@@ -2233,7 +2417,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             {auditLogs.map((log) => (
               <div
                 key={log.id}
-                className="p-3.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 rounded-2xl flex items-start justify-between gap-3"
+                className="p-3.5 bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 rounded-2xl flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-3"
               >
                 <div className="min-w-0">
                   <span className="font-bold text-royal-700 dark:text-royal-400">{log.adminName}</span>
@@ -2401,7 +2585,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
 
           return (
             <div className="space-y-4 text-xs">
-              <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10">
                 <div className="w-14 h-14 rounded-2xl bg-royal-600 text-white font-black text-xl flex items-center justify-center overflow-hidden flex-shrink-0">
                   {avatarSrc ? (
                     <img src={avatarSrc} alt={student.fullName} className="w-full h-full object-cover" />
@@ -2409,9 +2593,9 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                     student.fullName?.charAt(0) || 'S'
                   )}
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white truncate">{student.fullName}</h4>
-                  <div className="font-mono text-slate-500 dark:text-slate-400">
+                <div className="min-w-0 flex-1">
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white break-words">{student.fullName}</h4>
+                  <div className="font-mono text-slate-500 dark:text-slate-400 break-all">
                     {student.matricNumber} • {student.email}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -2425,8 +2609,8 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
 
               {studentPayment && (
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-white/10 space-y-2">
-                  <div className="font-bold text-slate-900 dark:text-white flex items-center justify-between">
-                    <span>Latest Payment Proof ({studentPayment.transactionReference})</span>
+                  <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center justify-between gap-2">
+                    <span className="break-all">Latest Payment Proof ({studentPayment.transactionReference})</span>
                     {payProof && (
                       <button
                         type="button"
@@ -2487,7 +2671,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-white/10">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {student.role !== 'admin' && (
                     <>
                       {student.paymentStatus !== 'APPROVED' ? (

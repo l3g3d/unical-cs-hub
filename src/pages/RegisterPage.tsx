@@ -68,12 +68,12 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-14 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
       <button
         type="button"
         onClick={toggleTheme}
         aria-label="Toggle appearance"
-        className="fixed top-4 right-4 w-10 h-10 rounded-full bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center ios-press"
+        className="fixed top-4 right-4 z-20 w-10 h-10 rounded-full bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center ios-press"
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </button>
@@ -90,8 +90,8 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
         </p>
       </div>
 
-      <div className="mt-7 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="ios-surface py-7 px-6 sm:px-9">
+      <div className="mt-6 sm:mt-7 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="ios-surface py-6 px-4 sm:py-7 sm:px-9">
           {error && (
             <div className="mb-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs p-3.5 rounded-2xl flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -110,7 +110,7 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Inyang, Divine Christopher"
+                  placeholder="e.g. Inyang, Divine C."
                   required
                   className="w-full min-h-[44px] bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 focus:bg-white dark:focus:bg-slate-800 transition"
                 />
@@ -127,7 +127,7 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
                   type="text"
                   value={matricNumber}
                   onChange={(e) => setMatricNumber(e.target.value)}
-                  placeholder="e.g. 23/095144021 or 2026/..."
+                  placeholder="e.g. 23/095144021"
                   required
                   className="w-full min-h-[44px] bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-royal-500 focus:bg-white dark:focus:bg-slate-800 transition"
                 />

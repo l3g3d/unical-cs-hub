@@ -55,11 +55,11 @@ export const UnreadAnnouncementsModal: React.FC<Props> = ({
       aria-modal="true"
       aria-labelledby="unread-notices-heading"
       data-testid="unread-announcements-modal"
-      className="fixed inset-0 z-[100] bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[100] bg-navy-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
     >
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-white/10 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="w-full max-w-2xl max-h-[92dvh] flex flex-col rounded-3xl bg-white dark:bg-navy-900 border border-slate-200/90 dark:border-white/10 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-royal-900 text-white px-5 sm:px-6 py-5 flex items-start justify-between gap-4 border-b border-white/10">
+        <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-royal-900 text-white px-4 sm:px-6 py-4 sm:py-5 flex items-start justify-between gap-3 sm:gap-4 border-b border-white/10">
           <div className="flex items-start gap-3.5 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-royal-500/25 border border-royal-300/30 flex items-center justify-center flex-shrink-0 text-royal-200">
               {urgentCount > 0 ? <BellRing className="w-5 h-5 animate-pulse" /> : <Megaphone className="w-5 h-5" />}
@@ -163,7 +163,7 @@ export const UnreadAnnouncementsModal: React.FC<Props> = ({
         </div>
 
         {/* Footer CTA */}
-        <div className="px-5 sm:px-6 py-4 bg-white dark:bg-navy-900 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="px-4 sm:px-6 py-4 pb-safe bg-white dark:bg-navy-900 border-t border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             Clearing announcements marks them as read in both Departmental Notices and your Notifications bell.
           </p>
@@ -172,7 +172,7 @@ export const UnreadAnnouncementsModal: React.FC<Props> = ({
             data-testid="clear-unread-announcements-btn"
             disabled={clearingAll || Boolean(busyId)}
             onClick={handleClearAll}
-            className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white text-xs sm:text-sm font-bold shadow-glow flex items-center justify-center gap-2 transition disabled:opacity-60 flex-shrink-0 ios-press"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white text-xs sm:text-sm font-bold shadow-glow flex items-center justify-center gap-2 transition disabled:opacity-60 flex-shrink-0 ios-press"
           >
             {clearingAll ? (
               <Loader2 className="w-4 h-4 animate-spin" />

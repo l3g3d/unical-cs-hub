@@ -189,37 +189,37 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
       ) : null}
 
       {/* Bank Transfer Card */}
-      <div className="ios-surface p-6 sm:p-8">
+      <div className="ios-surface p-4 sm:p-8">
         <h2 className="text-[11px] font-bold uppercase tracking-widest text-royal-600 dark:text-royal-400 mb-1">
           Official Bank Transfer Details
         </h2>
-        <h3 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-6">
+        <h3 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-5 sm:mb-6">
           Transfer Exactly ₦500 to the Representative
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
           <div className="bg-slate-50/90 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/70 dark:border-white/10">
             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
               Bank
             </div>
             <div className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-royal-600 dark:text-royal-400" />
+              <Building2 className="w-4 h-4 text-royal-600 dark:text-royal-400 flex-shrink-0" />
               <span>OPay</span>
             </div>
           </div>
 
-          <div className="bg-slate-50/90 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-2">
-            <div>
+          <div className="bg-slate-50/90 dark:bg-slate-800/70 p-4 rounded-2xl border border-slate-200/70 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                 Account Number
               </div>
-              <div className="font-mono text-lg font-black text-slate-900 dark:text-white tracking-wider">
+              <div className="font-mono text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-wider">
                 08139651907
               </div>
             </div>
             <button
               onClick={handleCopyAccount}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold ios-press ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold flex-shrink-0 ios-press ${
                 copied
                   ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300'
                   : 'bg-white dark:bg-slate-900 hover:bg-slate-100 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 shadow-xs'
@@ -251,7 +251,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
 
       {/* Submission Form */}
       {currentStatus !== 'APPROVED' && (
-        <div className="ios-surface p-6 sm:p-8">
+        <div className="ios-surface p-4 sm:p-8">
           <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white mb-1">
             Submit Transaction Details
           </h3>
@@ -342,7 +342,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setViewingProofUrl(proofImageBase64)}
@@ -397,9 +397,41 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
 
       {/* History */}
       {myPayments.length > 0 && (
-        <div className="ios-surface p-6">
+        <div className="ios-surface p-4 sm:p-6">
           <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3.5">Payment Submission History</h3>
-          <div className="overflow-x-auto">
+          {/* Mobile stacked cards */}
+          <div className="space-y-3 sm:hidden">
+            {myPayments.map((p) => (
+              <div
+                key={p.id}
+                className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white">₦{p.amount} • {p.bankName}</span>
+                  <PaymentStatusBadge status={p.status} size="sm" />
+                </div>
+                <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all">
+                  Ref: {p.transactionReference}
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>{new Date(p.createdAt).toLocaleDateString()}</span>
+                  {p.proofImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setViewingProofUrl(resolveViewUrl(p.proofImageUrl!))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/50 transition ios-press"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>View Receipt</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop/Tablet table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] border-b border-slate-200 dark:border-white/10">
                 <tr>

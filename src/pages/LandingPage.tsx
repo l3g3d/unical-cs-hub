@@ -27,15 +27,15 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       {/* Subtle Departmental Status Strip */}
-      <div className="bg-navy-950 text-royal-200 py-2 px-4 text-center text-[11px] sm:text-xs font-medium border-b border-navy-800/80 flex items-center justify-center gap-2">
+      <div className="bg-navy-950 text-royal-200 py-2 px-3 sm:px-4 text-center text-[11px] sm:text-xs font-medium border-b border-navy-800/80 flex items-center justify-center gap-2">
         <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-        <span className="truncate">Official 100 Level Academic Hub • Computer Science • University of Calabar</span>
+        <span className="leading-snug">Official 100 Level Academic Hub • Computer Science • University of Calabar</span>
       </div>
 
       {/* Translucent iOS Navigation Bar */}
-      <nav className="sticky top-0 z-30 ios-glass-nav border-b border-black/5 dark:border-white/10 px-4 sm:px-8 py-2.5 sm:py-3">
+      <nav className="sticky top-0 z-30 ios-glass-nav border-b border-black/5 dark:border-white/10 px-3.5 sm:px-8 py-2.5 sm:py-3">
         <div className="max-w-7xl mx-auto grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2.5 sm:flex sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-navy-900 to-royal-600 flex items-center justify-center text-white shadow-sm flex-shrink-0">
@@ -80,39 +80,39 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
       </nav>
 
       {/* Hero Section */}
-      <section className="px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-8 max-w-7xl w-full mx-auto">
-        <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white rounded-[32px] p-8 sm:p-14 text-center relative overflow-hidden shadow-ios border border-white/10">
+      <section className="px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-10 pb-8 max-w-7xl w-full mx-auto">
+        <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white rounded-[28px] sm:rounded-[32px] p-5 sm:p-10 lg:p-14 text-center relative overflow-hidden shadow-ios border border-white/10">
           <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-royal-500/20 blur-3xl pointer-events-none" />
           <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
           <div className="max-w-3xl mx-auto relative z-10">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-royal-200 text-xs font-semibold mb-6 border border-white/15">
-              <ShieldCheck className="w-3.5 h-3.5 text-royal-300" />
+            <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-royal-200 text-[11px] sm:text-xs font-semibold mb-5 sm:mb-6 border border-white/15 max-w-full">
+              <ShieldCheck className="w-3.5 h-3.5 text-royal-300 flex-shrink-0" />
               <span>2026/2027 First Semester Academic Portal</span>
             </div>
 
-            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-5 leading-[1.12]">
+            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white mb-4 sm:mb-5 leading-[1.15]">
               Academic Excellence for{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-royal-300 via-sky-200 to-emerald-200">
                 UNICAL Computer Science Freshers
               </span>
             </h2>
 
-            <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto mb-8 leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto mb-7 sm:mb-8 leading-relaxed">
               Access your 7 departmental course notes, weekly schedules, lecture venue updates, and course assignments in one fast, distraction-free workspace.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 onClick={onGetStarted}
-                className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-sm shadow-glow flex items-center justify-center gap-2 transition ios-press"
+                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-7 py-3 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-sm shadow-glow flex items-center justify-center gap-2 transition ios-press"
               >
                 <span>Get Started Now</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 flex-shrink-0" />
               </button>
               <button
                 onClick={onLogin}
-                className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 backdrop-blur-sm transition ios-press"
+                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-7 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 backdrop-blur-sm transition ios-press"
               >
                 Sign In to Your Dashboard
               </button>
@@ -122,7 +122,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
       </section>
 
       {/* Feature Pillars */}
-      <section className="py-6 sm:py-10 px-4 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto flex-1">
+      <section className="py-6 sm:py-10 px-3.5 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto flex-1">
         <div className="text-center max-w-2xl mx-auto mb-9">
           <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-2">
             Built Strictly for 100 Level
@@ -175,7 +175,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
         </div>
 
         {/* The 7 Courses Overview */}
-        <div className="bg-navy-950 dark:bg-slate-900/95 rounded-[28px] p-6 sm:p-8 text-white mb-12 border border-navy-800 dark:border-white/10 shadow-ios">
+        <div className="bg-navy-950 dark:bg-slate-900/95 rounded-[28px] p-4 sm:p-8 text-white mb-12 border border-navy-800 dark:border-white/10 shadow-ios">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
             <div>
               <span className="text-[11px] font-bold text-royal-400 uppercase tracking-widest">Departmental Curriculum</span>
@@ -190,14 +190,14 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
             {courses.map((course) => (
               <div
                 key={course.code}
-                className="bg-navy-900/80 dark:bg-slate-800/70 p-4 rounded-2xl border border-navy-800/80 dark:border-white/10 flex items-start gap-3"
+                className="bg-navy-900/80 dark:bg-slate-800/70 p-3.5 sm:p-4 rounded-2xl border border-navy-800/80 dark:border-white/10 flex items-start gap-3"
               >
                 <span className="px-2.5 py-1 rounded-xl bg-royal-600/30 text-royal-300 font-bold text-xs border border-royal-500/30 flex-shrink-0">
                   {course.code}
                 </span>
-                <div className="min-w-0">
-                  <div className="font-semibold text-xs text-white truncate">{course.title}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5 truncate">{course.lecturer} • {course.creditUnits} Units</div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-xs text-white leading-snug break-words">{course.title}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5 leading-snug break-words">{course.lecturer} • {course.creditUnits} Units</div>
                 </div>
               </div>
             ))}
@@ -214,7 +214,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
         </div>
 
         {/* ₦500 Access Fee Notice */}
-        <div className="ios-surface p-7 sm:p-9 text-center max-w-2xl mx-auto mb-6">
+        <div className="ios-surface p-5 sm:p-9 text-center max-w-2xl mx-auto mb-6">
           <div className="w-12 h-12 rounded-2xl bg-royal-600 text-white flex items-center justify-center mx-auto mb-3.5 shadow-sm">
             <CreditCard className="w-6 h-6" />
           </div>
@@ -223,8 +223,8 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-5 max-w-md mx-auto leading-relaxed">
             Bank Transfer to OPay (Divine Christopher Inyang). Access to all 7 course notes and downloadable lecture materials unlocks permanently upon admin verification.
           </p>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 px-3.5 py-1.5 rounded-full">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 px-3.5 py-1.5 rounded-full max-w-full">
+            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
             <span>Server-verified persistent access</span>
           </div>
         </div>
@@ -233,7 +233,7 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
       {/* Footer */}
       <footer className="bg-navy-950 text-slate-400 py-6 px-4 text-center text-xs border-t border-navy-800">
         <p className="font-semibold text-white">UNICAL CS HUB — Department of Computer Science</p>
-        <p className="text-[11px] text-slate-500 mt-1">University of Calabar, Nigeria • 100 Level Academic Platform</p>
+        <p className="text-xs text-slate-400 mt-1">University of Calabar, Nigeria • 100 Level Academic Platform</p>
       </footer>
     </div>
   );

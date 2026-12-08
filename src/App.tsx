@@ -307,16 +307,16 @@ const AppContent: React.FC = () => {
   // Strict server-side email verification gate for student accounts
   if (!isAdmin && !user.isEmailVerified) {
     return (
-      <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-[28px] p-7 border border-black/5 dark:border-white/10 shadow-ios text-center">
+      <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex items-center justify-center p-4 overflow-x-clip">
+        <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-[28px] p-5 sm:p-7 border border-black/5 dark:border-white/10 shadow-ios text-center">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-4 border border-amber-200/70 dark:border-amber-800/50">
             <MailWarning className="w-7 h-7" />
           </div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white mb-2">
             Email Verification Required
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-            Your account (<span className="font-semibold text-slate-800 dark:text-slate-200">{user.email}</span>) has not completed OTP email verification. Please verify your email before accessing academic materials.
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6 break-words">
+            Your account (<span className="font-semibold text-slate-800 dark:text-slate-200 break-all">{user.email}</span>) has not completed OTP email verification. Please verify your email before accessing academic materials.
           </p>
           <button
             onClick={() => {
@@ -339,7 +339,7 @@ const AppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       {/* Top Page Transition Progress Bar */}
       {isNavigating && (
         <div className="fixed top-0 left-0 right-0 z-50 h-[2.5px] bg-gradient-to-r from-royal-500 via-indigo-500 to-emerald-400 animate-pulse" />
@@ -351,14 +351,14 @@ const AppContent: React.FC = () => {
         onOpenAi={() => setIsAiModalOpen(true)}
       />
 
-      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+      <div className="flex-1 flex max-w-7xl w-full mx-auto min-w-0">
         <Sidebar
           activeTab={activeTab}
           setActiveTab={handleNavigate}
           onOpenAi={() => setIsAiModalOpen(true)}
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-28 md:pb-10 min-w-0">
+        <main className="flex-1 px-3 sm:px-6 lg:px-8 py-4 sm:py-7 pb-24 sm:pb-28 md:pb-10 min-w-0 w-full">
           {isNavigating ? (
             <div className="min-h-[45vh] flex flex-col items-center justify-center space-y-3 animate-fade-in py-16">
               <div className="w-8 h-8 border-2 border-royal-600/25 border-t-royal-600 rounded-full animate-spin" />
@@ -406,7 +406,7 @@ const AppContent: React.FC = () => {
                     onOpenAi={() => setIsAiModalOpen(true)}
                   />
                 ) : (
-                  <div className="bg-white/95 dark:bg-slate-900/95 rounded-[28px] p-8 border border-black/5 dark:border-white/10 shadow-ios text-center max-w-lg mx-auto my-12">
+                  <div className="bg-white/95 dark:bg-slate-900/95 rounded-[28px] p-5 sm:p-8 border border-black/5 dark:border-white/10 shadow-ios text-center max-w-lg mx-auto my-6 sm:my-12">
                     <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-4 border border-rose-200/70 dark:border-rose-900/50">
                       <ShieldAlert className="w-7 h-7" />
                     </div>

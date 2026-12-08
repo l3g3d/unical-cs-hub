@@ -126,7 +126,7 @@ export const ComplaintsPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {!canManage && (
-          <div className="ios-surface p-6 self-start">
+          <div className="ios-surface p-4 sm:p-6 self-start">
             <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Submit Support Ticket</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
               Your inquiry logs directly to the Course Representative&apos;s admin console.
@@ -215,9 +215,9 @@ export const ComplaintsPage: React.FC = () => {
             </div>
           ) : (
             relevantComplaints.map((comp) => (
-              <div key={comp.id} className="ios-surface p-6 space-y-3.5">
+              <div key={comp.id} className="ios-surface p-4 sm:p-6 space-y-3.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3.5">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="font-bold text-[11px] bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2.5 py-0.5 rounded-lg">
                         {comp.category}
@@ -227,13 +227,13 @@ export const ComplaintsPage: React.FC = () => {
                         {new Date(comp.createdAt).toLocaleString()}
                       </span>
                     </div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">{comp.subject}</h3>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white break-words">{comp.subject}</h3>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-words">
                       Submitted by <strong className="text-slate-800 dark:text-slate-200">{comp.studentName}</strong> ({comp.matricNumber})
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 flex-shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                     <span
                       className={`text-[11px] font-bold px-3 py-1 rounded-full ${
                         comp.status === 'RESOLVED'
@@ -276,7 +276,7 @@ export const ComplaintsPage: React.FC = () => {
                         key={resp.id}
                         className="p-3.5 rounded-2xl bg-royal-50/80 dark:bg-royal-950/40 border border-royal-100 dark:border-royal-800/50 text-xs"
                       >
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-royal-900 dark:text-royal-200 mb-1">
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-royal-900 dark:text-royal-200 mb-1">
                           <span className="flex items-center gap-1.5">
                             <ShieldCheck className="w-3.5 h-3.5 text-royal-600 dark:text-royal-400" />
                             {resp.responderName}
@@ -292,7 +292,7 @@ export const ComplaintsPage: React.FC = () => {
                 )}
 
                 {canManage && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex gap-2">
+                  <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={replyTextMap[comp.id] || ''}
@@ -300,7 +300,7 @@ export const ComplaintsPage: React.FC = () => {
                         setReplyTextMap((prev) => ({ ...prev, [comp.id]: e.target.value }))
                       }
                       placeholder="Type official reply to student…"
-                      className="flex-1 min-h-[42px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3.5 py-2 text-xs text-slate-900 dark:text-white"
+                      className="flex-1 min-w-0 min-h-[42px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3.5 py-2 text-xs text-slate-900 dark:text-white"
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') handleAdminReply(comp.id);
                       }}
@@ -309,7 +309,7 @@ export const ComplaintsPage: React.FC = () => {
                       type="button"
                       disabled={replyingId === comp.id}
                       onClick={() => handleAdminReply(comp.id)}
-                      className="min-h-[42px] px-4 py-2 bg-royal-600 hover:bg-royal-500 text-white rounded-2xl text-xs font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50 ios-press"
+                      className="min-h-[42px] px-4 py-2 bg-royal-600 hover:bg-royal-500 text-white rounded-2xl text-xs font-semibold shadow-xs flex items-center justify-center gap-1.5 disabled:opacity-50 ios-press"
                     >
                       {replyingId === comp.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>Reply</span>
