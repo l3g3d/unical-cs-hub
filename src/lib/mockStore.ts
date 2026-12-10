@@ -754,6 +754,23 @@ export class MockStore {
     return { success: true, record: savedNote };
   }
 
+  static async updateNote(
+    id: string,
+    updates: Partial<CourseNote> & { fileBase64?: string; mimeType?: string },
+    _adminName: string
+  ): Promise<MutationResult<CourseNote>> {
+    const res = await ApiSync.updateNoteRemotely({ id, ...updates });
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to update lecture note on server.' };
+    }
+    const savedNote: CourseNote = res.record;
+    this.notes = this.notes.map((n) => (n.id === id ? savedNote : n));
+    setLocal('notes', this.notes);
+    this.notify();
+    await this.forceSync();
+    return { success: true, record: savedNote };
+  }
+
   static async deleteNote(id: string, _adminName: string): Promise<MutationResult> {
     const res = await ApiSync.deleteNoteRemotely(id);
     if (!res.success) {
@@ -847,6 +864,23 @@ export class MockStore {
       type: 'assignment',
       link: '/assignments'
     });
+    this.notify();
+    await this.forceSync();
+    return { success: true, record: saved };
+  }
+
+  static async updateAssignment(
+    id: string,
+    updates: Partial<Assignment>,
+    _adminName: string
+  ): Promise<MutationResult<Assignment>> {
+    const res = await ApiSync.updateAssignmentRemotely(id, updates);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Failed to update assignment on server.' };
+    }
+    const saved: Assignment = res.record;
+    this.assignments = this.assignments.map((a) => (a.id === id ? saved : a));
+    setLocal('assignments', this.assignments);
     this.notify();
     await this.forceSync();
     return { success: true, record: saved };

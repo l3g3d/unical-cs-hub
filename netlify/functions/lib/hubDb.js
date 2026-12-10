@@ -1704,17 +1704,97 @@ export async function updateNoteRecord(input, adminUser) {
   const idx = notes.findIndex((n) => n.id === input.id);
   if (idx < 0) return { success: false, error: `Lecture note with id "${input.id}" was not found.` };
 
+  const existing = notes[idx];
+  const courses = await readKey(store, 'courses', INITIAL_COURSES);
+  const nextCourseCode = input.courseCode ? normalizeCourseCode(input.courseCode) : existing.courseCode;
+  if (!courses.some((c) => normalizeCourseCode(c.code) === nextCourseCode)) {
+    return {
+      success: false,
+      error: `Unknown course code "${input.courseCode}". Valid courses: ${courses.map((c) => c.code).join(', ')}`,
+    };
+  }
+
+  const rawTopic = input.topic !== undefined ? input.topic : input.title;
+  const nextTopic = rawTopic !== undefined ? String(rawTopic).trim() : existing.topic;
+  if (!nextTopic) {
+    return { success: false, error: 'Note topic/title cannot be empty.' };
+  }
+
+  const nextLectureNumber =
+    input.lectureNumber !== undefined ? Number(input.lectureNumber) || existing.lectureNumber : existing.lectureNumber;
+  const nextDescription =
+    input.description !== undefined ? String(input.description).trim() : existing.description;
+  const nextContentType =
+    input.contentType !== undefined ? String(input.contentType).trim() || 'lecture_note' : existing.contentType;
+
+  let fileUpdates = {};
+  let newlyUploadedFileId = '';
+  const oldFileUrl = existing.fileUrl;
+
+  if (input.fileBase64) {
+    const targetFileName =
+      input.fileName ||
+      existing.fileName ||
+      `${nextCourseCode}_Lecture${nextLectureNumber}_${nextTopic.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`;
+    const saved = await saveUploadedFile({
+      fileName: targetFileName,
+      mimeType: input.mimeType || 'application/pdf',
+      base64Data: input.fileBase64,
+      uploadedBy: adminUser?.email,
+      bucketId: 'academic-materials',
+      ownerFolder: nextCourseCode,
+      isPublic: false,
+    });
+    if (saved.error) {
+      return { success: false, error: saved.error };
+    }
+    newlyUploadedFileId = saved.fileId;
+    fileUpdates = {
+      fileUrl: saved.fileUrl,
+      fileName: saved.fileName,
+      fileSize: saved.fileSize,
+      storagePath: saved.storagePath || '',
+    };
+  }
+
   const updated = {
-    ...notes[idx],
-    ...(input.courseCode ? { courseCode: normalizeCourseCode(input.courseCode) } : {}),
-    ...(input.lectureNumber !== undefined ? { lectureNumber: Number(input.lectureNumber) } : {}),
-    ...(input.topic ? { topic: String(input.topic).trim(), title: String(input.topic).trim() } : {}),
-    ...(input.description ? { description: String(input.description).trim() } : {}),
+    ...existing,
+    courseCode: nextCourseCode,
+    lectureNumber: nextLectureNumber,
+    topic: nextTopic,
+    title: nextTopic,
+    description: nextDescription,
+    contentType: nextContentType,
+    ...fileUpdates,
     updatedAt: new Date().toISOString(),
   };
+
   notes[idx] = updated;
-  await writeKey(store, 'notes', notes);
-  await appendAuditLog(store, adminUser?.fullName, 'UPDATE_NOTE', `Updated note ${updated.courseCode}: "${updated.topic}"`);
+  try {
+    await writeKey(store, 'notes', notes);
+  } catch (err) {
+    // Roll back newly uploaded replacement file if metadata write fails
+    if (newlyUploadedFileId) {
+      try {
+        await deleteUploadedFile(newlyUploadedFileId);
+      } catch {}
+    }
+    return { success: false, error: err?.message || 'Failed to save updated lecture note.' };
+  }
+
+  // Delete the old file only after the new file and updated record are persisted
+  if (newlyUploadedFileId && oldFileUrl && oldFileUrl !== updated.fileUrl) {
+    try {
+      await deleteUploadedFile(oldFileUrl);
+    } catch {}
+  }
+
+  await appendAuditLog(
+    store,
+    adminUser?.fullName,
+    'UPDATE_NOTE',
+    `Updated note ${updated.courseCode} Lecture ${updated.lectureNumber}: "${updated.topic}"${newlyUploadedFileId ? ' (replaced file)' : ''}`
+  );
   const meta = await bumpVersion(store);
   return { success: true, record: updated, meta };
 }
@@ -1959,18 +2039,34 @@ export async function updateAssignmentRecord(input, adminUser) {
     return { success: false, error: `Assignment with id "${input.id}" not found.` };
   }
 
+  const existing = assignments[idx];
+  const courses = await readKey(store, 'courses', INITIAL_COURSES);
+  const nextCourseCode = input.courseCode ? normalizeCourseCode(input.courseCode) : existing.courseCode;
+  if (!courses.some((c) => normalizeCourseCode(c.code) === nextCourseCode)) {
+    return { success: false, error: `Unknown course code "${input.courseCode}".` };
+  }
+
+  const nextTitle = input.title !== undefined ? String(input.title).trim() : existing.title;
+  const nextInstructions =
+    input.instructions !== undefined ? String(input.instructions).trim() : existing.instructions;
+  const nextDueDate = input.dueDate !== undefined ? String(input.dueDate).trim() : existing.dueDate;
+  if (!nextTitle || !nextInstructions || !nextDueDate) {
+    return { success: false, error: 'title, instructions, and dueDate cannot be empty.' };
+  }
+
   const updated = {
-    ...assignments[idx],
-    ...(input.courseCode ? { courseCode: normalizeCourseCode(input.courseCode) } : {}),
-    ...(input.title ? { title: String(input.title).trim() } : {}),
-    ...(input.instructions ? { instructions: String(input.instructions).trim() } : {}),
-    ...(input.dueDate ? { dueDate: String(input.dueDate).trim() } : {}),
-    ...(input.maxScore !== undefined ? { maxScore: Number(input.maxScore) } : {}),
+    ...existing,
+    courseCode: nextCourseCode,
+    title: nextTitle,
+    instructions: nextInstructions,
+    dueDate: nextDueDate,
+    maxScore: input.maxScore !== undefined ? Number(input.maxScore) || existing.maxScore : existing.maxScore,
+    updatedAt: new Date().toISOString(),
   };
 
   assignments[idx] = updated;
   await writeKey(store, 'assignments', assignments);
-  await appendAuditLog(store, adminUser?.fullName, 'UPDATE_ASSIGNMENT', `Updated assignment "${updated.title}"`);
+  await appendAuditLog(store, adminUser?.fullName, 'UPDATE_ASSIGNMENT', `Updated assignment ${updated.courseCode}: "${updated.title}"`);
   const meta = await bumpVersion(store);
   return { success: true, record: updated, meta };
 }

@@ -76,24 +76,23 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
 
       {/* Payment Reminder Alert if Unpaid */}
       {!isApproved && (
-        <div className="bg-amber-50/95 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-[22px] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-amber-900 dark:text-amber-200 shadow-sm">
+        <div className="bg-amber-50/95 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-amber-900 dark:text-amber-200 shadow-sm">
           <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center flex-shrink-0">
               <Lock className="w-5 h-5" />
             </div>
             <div>
               <div className="font-bold text-sm">Course Notes Access Required</div>
               <p className="text-xs opacity-90 leading-relaxed mt-0.5">
-                Your account is currently {user?.paymentStatus === 'PENDING' ? 'pending admin verification' : 'unpaid'}.{' '}
                 {user?.paymentStatus === 'PENDING'
-                  ? 'The Course Rep is verifying your OPay transaction reference. Notes unlock immediately once approved.'
-                  : 'Complete your one-time ₦500 departmental transfer to unlock all 7 course materials.'}
+                  ? 'OPay transfer pending admin verification. Notes unlock immediately once approved.'
+                  : 'Complete your one-time ₦500 transfer to unlock all 7 course materials.'}
               </p>
             </div>
           </div>
           <button
             onClick={() => onNavigate('payment')}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs rounded-2xl transition shadow-sm flex-shrink-0 ios-press"
+            className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs rounded-xl transition shadow-sm flex-shrink-0 ios-press"
           >
             {user?.paymentStatus === 'PENDING' ? 'Check Status' : 'Pay ₦500 Now'}
           </button>

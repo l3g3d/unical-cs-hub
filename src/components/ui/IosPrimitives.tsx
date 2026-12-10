@@ -18,10 +18,7 @@ export const PageHeroBanner: React.FC<HeroProps> = ({
   subtitle,
   rightSlot,
 }) => (
-  <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy-900 via-navy-850 to-royal-950 text-white p-5 sm:p-8 shadow-ios border border-white/10">
-    <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-royal-500/20 blur-3xl" />
-    <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 rounded-full bg-royal-400/10 blur-3xl" />
-
+  <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white p-5 sm:p-7 shadow-ios border border-white/10">
     <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
       <div className="space-y-2 max-w-2xl min-w-0">
         {(badge || badgeText) && (

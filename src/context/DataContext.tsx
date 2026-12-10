@@ -43,12 +43,17 @@ interface DataContextType {
   uploadNote: (
     note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }
   ) => Promise<MutationResult<CourseNote>>;
+  updateNote: (
+    id: string,
+    updates: Partial<CourseNote> & { fileBase64?: string; mimeType?: string }
+  ) => Promise<MutationResult<CourseNote>>;
   deleteNote: (id: string) => Promise<MutationResult>;
   addTimetableClass: (entry: Omit<TimetableEntry, 'id'>) => Promise<MutationResult<TimetableEntry>>;
   editTimetableClass: (id: string, updates: Partial<TimetableEntry>) => Promise<MutationResult<TimetableEntry>>;
   deleteTimetableClass: (id: string) => Promise<MutationResult>;
   updateVenue: (courseCode: string, venueName: string, notice: string) => Promise<MutationResult<LectureVenue>>;
   createAssignment: (assign: Omit<Assignment, 'id' | 'createdAt'>) => Promise<MutationResult<Assignment>>;
+  updateAssignment: (id: string, updates: Partial<Assignment>) => Promise<MutationResult<Assignment>>;
   deleteAssignment: (id: string) => Promise<MutationResult>;
   submitAssignment: (
     sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }
@@ -141,6 +146,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const uploadNote = (note: Omit<CourseNote, 'id' | 'uploadDate'> & { fileBase64?: string; mimeType?: string }) =>
     MockStore.addNote(note, adminName);
 
+  const updateNote = (
+    id: string,
+    updates: Partial<CourseNote> & { fileBase64?: string; mimeType?: string }
+  ) => MockStore.updateNote(id, updates, adminName);
+
   const deleteNote = (id: string) => MockStore.deleteNote(id, adminName);
   const addTimetableClass = (entry: Omit<TimetableEntry, 'id'>) => MockStore.addTimetableEntry(entry, adminName);
   const editTimetableClass = (id: string, updates: Partial<TimetableEntry>) =>
@@ -150,6 +160,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     MockStore.updateVenue(courseCode, venueName, notice, adminName);
   const createAssignment = (assign: Omit<Assignment, 'id' | 'createdAt'>) =>
     MockStore.addAssignment(assign, adminName);
+  const updateAssignment = (id: string, updates: Partial<Assignment>) =>
+    MockStore.updateAssignment(id, updates, adminName);
   const deleteAssignment = (id: string) => MockStore.deleteAssignment(id, adminName);
   const submitAssignment = (
     sub: Omit<AssignmentSubmission, 'id' | 'submittedAt'> & { fileBase64?: string; mimeType?: string }
@@ -313,12 +325,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markAnnouncementRead,
         markAllAnnouncementsRead,
         uploadNote,
+        updateNote,
         deleteNote,
         addTimetableClass,
         editTimetableClass,
         deleteTimetableClass,
         updateVenue,
         createAssignment,
+        updateAssignment,
         deleteAssignment,
         submitAssignment,
         gradeSubmission,

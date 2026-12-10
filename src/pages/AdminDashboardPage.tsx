@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { DayOfWeek } from '../types';
+import { DayOfWeek, CourseNote, Assignment } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
+import { PdfViewerModal } from '../components/common/PdfViewerModal';
 import { EmailService, EmailLogEntry } from '../lib/emailService';
 import { getGeminiApiKey, saveGeminiApiKey } from '../lib/gemini';
 import { ApiSync } from '../lib/apiSync';
@@ -59,6 +60,32 @@ function resolveAuthorizedUrl(url?: string): string {
   return ApiSync.getAuthorizedFileUrl(url);
 }
 
+async function readFileForUpload(file: File): Promise<{
+  fileBase64: string;
+  mimeType: string;
+  fileName: string;
+  fileSize: string;
+}> {
+  if (file.size > 4 * 1024 * 1024) {
+    throw new Error('Selected file exceeds 4 MB upload limit. Your selection was preserved.');
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read selected file from disk.'));
+    reader.readAsDataURL(file);
+  });
+  return {
+    fileBase64: dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl,
+    mimeType: file.type || 'application/pdf',
+    fileName: file.name,
+    fileSize:
+      file.size >= 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`,
+  };
+}
+
 export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const { registeredUsers, banUser, unbanUser } = useAuth();
   const {
@@ -67,6 +94,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     updateCourseRep,
     notes,
     uploadNote,
+    updateNote,
     deleteNote,
     timetable,
     addTimetableClass,
@@ -75,6 +103,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     updateVenue,
     assignments,
     createAssignment,
+    updateAssignment,
     deleteAssignment,
     submissions,
     gradeSubmission,
@@ -174,6 +203,19 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const [noteUploadedSuccess, setNoteUploadedSuccess] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
 
+  // Notes View & Edit Modal state
+  const [viewingNote, setViewingNote] = useState<CourseNote | null>(null);
+  const [editingNote, setEditingNote] = useState<CourseNote | null>(null);
+  const [editNoteCourse, setEditNoteCourse] = useState('COS101');
+  const [editNoteLectureNum, setEditNoteLectureNum] = useState(1);
+  const [editNoteTopic, setEditNoteTopic] = useState('');
+  const [editNoteDesc, setEditNoteDesc] = useState('');
+  const [editNoteContentType, setEditNoteContentType] = useState<'LECTURE_NOTE' | 'SLIDES' | 'PAST_QUESTION' | 'LAB_MANUAL'>('LECTURE_NOTE');
+  const [editNoteFile, setEditNoteFile] = useState<File | null>(null);
+  const editNoteFileRef = useRef<HTMLInputElement>(null);
+  const [editNoteSaving, setEditNoteSaving] = useState(false);
+  const [editNoteError, setEditNoteError] = useState<string | null>(null);
+
   // Timetable & Venues inline admin state
   const [ttCourse, setTtCourse] = useState('COS101');
   const [ttDay, setTtDay] = useState<DayOfWeek>('Monday');
@@ -198,6 +240,17 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const [assignSaving, setAssignSaving] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [assignSuccess, setAssignSuccess] = useState(false);
+
+  // Assignment View & Edit Modal state
+  const [viewingAssignment, setViewingAssignment] = useState<Assignment | null>(null);
+  const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+  const [editAssignCourse, setEditAssignCourse] = useState('COS101');
+  const [editAssignTitle, setEditAssignTitle] = useState('');
+  const [editAssignInstructions, setEditAssignInstructions] = useState('');
+  const [editAssignDueDate, setEditAssignDueDate] = useState('');
+  const [editAssignMaxScore, setEditAssignMaxScore] = useState(20);
+  const [editAssignSaving, setEditAssignSaving] = useState(false);
+  const [editAssignError, setEditAssignError] = useState<string | null>(null);
 
   const [gradeMap, setGradeMap] = useState<Record<string, { grade: string; feedback: string }>>({});
 
@@ -301,25 +354,11 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       return;
     }
 
-    if (noteFile.size > 4 * 1024 * 1024) {
-      setNoteError('Selected file exceeds 4 MB upload limit. Your selection was preserved.');
-      return;
-    }
-
     setNoteUploading(true);
     setNoteUploadStep('Validating file & encoding…');
 
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Failed to read selected file from disk.'));
-        reader.readAsDataURL(noteFile);
-      });
-
-      const fileBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-      const mimeType = noteFile.type || 'application/pdf';
-
+      const encoded = await readFileForUpload(noteFile);
       setNoteUploadStep('Uploading to storage & saving database record…');
 
       const res = await uploadNote({
@@ -328,13 +367,10 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         topic: noteTopic.trim(),
         description: noteDesc.trim() || `Lecture ${noteLectureNum} materials for ${noteCourse}.`,
         fileUrl: '',
-        fileName: noteFile.name,
-        fileSize:
-          noteFile.size >= 1024 * 1024
-            ? `${(noteFile.size / (1024 * 1024)).toFixed(2)} MB`
-            : `${Math.max(1, Math.round(noteFile.size / 1024))} KB`,
-        fileBase64,
-        mimeType,
+        fileName: encoded.fileName,
+        fileSize: encoded.fileSize,
+        fileBase64: encoded.fileBase64,
+        mimeType: encoded.mimeType,
       });
 
       if (res.success && res.record) {
@@ -355,6 +391,104 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       setNoteError(err?.message || 'Unexpected error uploading note.');
     } finally {
       setNoteUploading(false);
+    }
+  };
+
+  const openNoteEditModal = (note: CourseNote) => {
+    setEditingNote(note);
+    setEditNoteCourse(note.courseCode);
+    setEditNoteLectureNum(note.lectureNumber || 1);
+    setEditNoteTopic(note.topic || note.title || '');
+    setEditNoteDesc(note.description || '');
+    setEditNoteContentType((note.contentType as 'LECTURE_NOTE' | 'SLIDES' | 'PAST_QUESTION' | 'LAB_MANUAL') || 'LECTURE_NOTE');
+    setEditNoteFile(null);
+    setEditNoteError(null);
+    if (editNoteFileRef.current) editNoteFileRef.current.value = '';
+  };
+
+  const handleSaveNoteEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingNote) return;
+    if (!editNoteTopic.trim()) {
+      setEditNoteError('Please provide a lecture title or topic.');
+      return;
+    }
+
+    setEditNoteError(null);
+    setEditNoteSaving(true);
+    try {
+      let filePayload: { fileBase64?: string; mimeType?: string; fileName?: string; fileSize?: string } = {};
+      if (editNoteFile) {
+        filePayload = await readFileForUpload(editNoteFile);
+      }
+
+      const res = await updateNote(editingNote.id, {
+        courseCode: editNoteCourse,
+        lectureNumber: Number(editNoteLectureNum) || 1,
+        topic: editNoteTopic.trim(),
+        title: editNoteTopic.trim(),
+        description: editNoteDesc.trim(),
+        contentType: editNoteContentType,
+        ...filePayload,
+      });
+
+      if (res.success) {
+        setEditingNote(null);
+        setEditNoteFile(null);
+        notifyAction(
+          'success',
+          editNoteFile
+            ? `Updated "${editNoteTopic.trim()}" and replaced document.`
+            : `Updated "${editNoteTopic.trim()}".`
+        );
+      } else {
+        setEditNoteError(res.error || 'Could not update note. Please try again.');
+      }
+    } catch (err: any) {
+      setEditNoteError(err?.message || 'Unexpected error updating note.');
+    } finally {
+      setEditNoteSaving(false);
+    }
+  };
+
+  const openAssignEditModal = (assign: Assignment) => {
+    setEditingAssignment(assign);
+    setEditAssignCourse(assign.courseCode);
+    setEditAssignTitle(assign.title);
+    setEditAssignInstructions(assign.instructions);
+    setEditAssignDueDate(assign.dueDate ? assign.dueDate.slice(0, 10) : '');
+    setEditAssignMaxScore(assign.maxScore || 20);
+    setEditAssignError(null);
+  };
+
+  const handleSaveAssignEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAssignment) return;
+    if (!editAssignTitle.trim() || !editAssignInstructions.trim() || !editAssignDueDate) {
+      setEditAssignError('Title, due date, and instructions are required.');
+      return;
+    }
+
+    setEditAssignError(null);
+    setEditAssignSaving(true);
+    try {
+      const res = await updateAssignment(editingAssignment.id, {
+        courseCode: editAssignCourse,
+        title: editAssignTitle.trim(),
+        instructions: editAssignInstructions.trim(),
+        dueDate: editAssignDueDate,
+        maxScore: Number(editAssignMaxScore) || 20,
+      });
+      if (res.success) {
+        setEditingAssignment(null);
+        notifyAction('success', `Updated assignment "${editAssignTitle.trim()}".`);
+      } else {
+        setEditAssignError(res.error || 'Could not update assignment.');
+      }
+    } catch (err: any) {
+      setEditAssignError(err?.message || 'Unexpected error updating assignment.');
+    } finally {
+      setEditAssignSaving(false);
     }
   };
 
@@ -668,7 +802,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         rightSlot={
           <button
             onClick={onOpenAi}
-            className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-royal-600 to-indigo-600 hover:from-royal-500 hover:to-indigo-500 text-white font-bold text-xs shadow-glow transition ios-press"
+            className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition ios-press"
           >
             <Bot className="w-4 h-4 text-royal-200" />
             <span>Launch AI Agent</span>
@@ -1248,13 +1382,32 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewingNote(n)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 ios-press"
+                        title="View Material"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-royal-600 dark:text-royal-400" />
+                        <span>View</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openNoteEditModal(n)}
+                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 border border-royal-200 dark:border-royal-800/60 text-royal-700 dark:text-royal-300 font-semibold inline-flex items-center gap-1.5 hover:bg-royal-100 dark:hover:bg-royal-900/60 ios-press"
+                        title="Edit Material"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
                       {n.fileUrl && (
                         <a
                           href={resolveAuthorizedUrl(n.fileUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-royal-600 dark:text-royal-400 font-semibold inline-flex items-center gap-1 ios-press"
+                          title="Download File"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span>File</span>
@@ -1264,6 +1417,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                         type="button"
                         disabled={busyId === `del-note-${n.id}`}
                         onClick={async () => {
+                          if (!window.confirm(`Delete "${n.topic}" (${n.courseCode})? This cannot be undone.`)) return;
                           setBusyId(`del-note-${n.id}`);
                           const r = await deleteNote(n.id);
                           setBusyId(null);
@@ -1628,25 +1782,46 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                           <h4 className="text-sm font-bold text-slate-900 dark:text-white">{assign.title}</h4>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={busyId === `del-assign-${assign.id}`}
-                          onClick={async () => {
-                            if (!window.confirm(`Delete assignment "${assign.title}"?`)) return;
-                            setBusyId(`del-assign-${assign.id}`);
-                            const r = await deleteAssignment(assign.id);
-                            setBusyId(null);
-                            if (r.success) notifyAction('success', 'Assignment deleted.');
-                            else notifyAction('error', r.error || 'Could not delete assignment.');
-                          }}
-                          className="w-9 h-9 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center flex-shrink-0"
-                        >
-                          {busyId === `del-assign-${assign.id}` ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setViewingAssignment(assign)}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold inline-flex items-center gap-1 hover:bg-slate-200 dark:hover:bg-slate-700 ios-press"
+                            title="View Assignment"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">View</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openAssignEditModal(assign)}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 border border-royal-200 dark:border-royal-800/60 text-royal-700 dark:text-royal-300 font-semibold inline-flex items-center gap-1 hover:bg-royal-100 dark:hover:bg-royal-900/60 ios-press"
+                            title="Edit Assignment"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === `del-assign-${assign.id}`}
+                            onClick={async () => {
+                              if (!window.confirm(`Delete assignment "${assign.title}"?`)) return;
+                              setBusyId(`del-assign-${assign.id}`);
+                              const r = await deleteAssignment(assign.id);
+                              setBusyId(null);
+                              if (r.success) notifyAction('success', 'Assignment deleted.');
+                              else notifyAction('error', r.error || 'Could not delete assignment.');
+                            }}
+                            className="w-9 h-9 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center flex-shrink-0"
+                            title="Delete Assignment"
+                          >
+                            {busyId === `del-assign-${assign.id}` ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       <p className="bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 rounded-2xl p-3 text-slate-700 dark:text-slate-300 whitespace-pre-line">
@@ -2730,6 +2905,277 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           );
         })()}
       </IosModalSheet>
+
+      {/* Edit Note Modal */}
+      <IosModalSheet
+        isOpen={Boolean(editingNote)}
+        onClose={() => { if (!editNoteSaving) setEditingNote(null); }}
+        title="Edit Course Note"
+        subtitle={editingNote ? `${editingNote.courseCode} • Current file: ${editingNote.fileName}` : undefined}
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleSaveNoteEdit} className="space-y-4 text-xs">
+          {editNoteError && (
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>{editNoteError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Course</label>
+              <select
+                value={editNoteCourse}
+                onChange={(e) => setEditNoteCourse(e.target.value)}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              >
+                {courses.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} — {c.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Category</label>
+              <select
+                value={editNoteContentType}
+                onChange={(e) => setEditNoteContentType(e.target.value as any)}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              >
+                <option value="LECTURE_NOTE">Lecture Note</option>
+                <option value="SLIDES">Lecture Slides</option>
+                <option value="PAST_QUESTION">Past Question</option>
+                <option value="LAB_MANUAL">Lab Manual</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Lecture #</label>
+              <input
+                type="number"
+                min={1}
+                max={40}
+                value={editNoteLectureNum}
+                onChange={(e) => setEditNoteLectureNum(Number(e.target.value))}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Title / Topic</label>
+              <input
+                type="text"
+                required
+                value={editNoteTopic}
+                onChange={(e) => setEditNoteTopic(e.target.value)}
+                placeholder="e.g. Introduction to Algorithms"
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Description</label>
+            <textarea
+              rows={3}
+              value={editNoteDesc}
+              onChange={(e) => setEditNoteDesc(e.target.value)}
+              placeholder="Brief summary of topics covered in this document..."
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              Replace PDF / Document (Optional)
+            </label>
+            <input
+              ref={editNoteFileRef}
+              type="file"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg"
+              onChange={(e) => {
+                setEditNoteError(null);
+                setEditNoteFile(e.target.files?.[0] || null);
+              }}
+              className="w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:font-semibold file:bg-royal-50 dark:file:bg-royal-950/70 file:text-royal-700 dark:file:text-royal-300 hover:file:bg-royal-100"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">
+              {editNoteFile
+                ? `New file selected: ${editNoteFile.name} (replaces existing file only after upload succeeds).`
+                : 'Leave empty to keep the current uploaded document intact.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+            <button
+              type="button"
+              disabled={editNoteSaving}
+              onClick={() => setEditingNote(null)}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editNoteSaving}
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-bold inline-flex items-center gap-2 disabled:opacity-60 ios-press"
+            >
+              {editNoteSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{editNoteSaving ? 'Saving Changes…' : 'Save Changes'}</span>
+            </button>
+          </div>
+        </form>
+      </IosModalSheet>
+
+      {/* Edit Assignment Modal */}
+      <IosModalSheet
+        isOpen={Boolean(editingAssignment)}
+        onClose={() => { if (!editAssignSaving) setEditingAssignment(null); }}
+        title="Edit Assignment"
+        subtitle={editingAssignment ? `${editingAssignment.courseCode} • Preserves existing submissions` : undefined}
+        maxWidth="max-w-lg"
+      >
+        <form onSubmit={handleSaveAssignEdit} className="space-y-4 text-xs">
+          {editAssignError && (
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>{editAssignError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Course</label>
+              <select
+                value={editAssignCourse}
+                onChange={(e) => setEditAssignCourse(e.target.value)}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              >
+                {courses.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Due Date</label>
+              <input
+                type="date"
+                required
+                value={editAssignDueDate}
+                onChange={(e) => setEditAssignDueDate(e.target.value)}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Max Score</label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={editAssignMaxScore}
+                onChange={(e) => setEditAssignMaxScore(Number(e.target.value))}
+                className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Assignment Title</label>
+            <input
+              type="text"
+              required
+              value={editAssignTitle}
+              onChange={(e) => setEditAssignTitle(e.target.value)}
+              className="w-full min-h-[42px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Instructions</label>
+            <textarea
+              rows={4}
+              required
+              value={editAssignInstructions}
+              onChange={(e) => setEditAssignInstructions(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
+            <button
+              type="button"
+              disabled={editAssignSaving}
+              onClick={() => setEditingAssignment(null)}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editAssignSaving}
+              className="min-h-[42px] px-5 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-bold inline-flex items-center gap-2 disabled:opacity-60 ios-press"
+            >
+              {editAssignSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{editAssignSaving ? 'Saving…' : 'Save Assignment'}</span>
+            </button>
+          </div>
+        </form>
+      </IosModalSheet>
+
+      {/* View Assignment Modal */}
+      <IosModalSheet
+        isOpen={Boolean(viewingAssignment)}
+        onClose={() => setViewingAssignment(null)}
+        title={viewingAssignment?.title || 'Assignment Details'}
+        subtitle={
+          viewingAssignment
+            ? `${viewingAssignment.courseCode} • Due ${new Date(viewingAssignment.dueDate).toLocaleDateString()} • Max ${viewingAssignment.maxScore} pts`
+            : undefined
+        }
+        maxWidth="max-w-lg"
+      >
+        {viewingAssignment && (
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+              {viewingAssignment.instructions}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewingAssignment;
+                  setViewingAssignment(null);
+                  openAssignEditModal(target);
+                }}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-royal-600 text-white font-semibold inline-flex items-center gap-1.5"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Assignment</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewingAssignment(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </IosModalSheet>
+
+      {/* View Note PDF / Document Modal */}
+      <PdfViewerModal
+        note={viewingNote}
+        isOpen={Boolean(viewingNote)}
+        onClose={() => setViewingNote(null)}
+        canAccess={true}
+      />
     </div>
   );
 };

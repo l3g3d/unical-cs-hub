@@ -80,41 +80,44 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
       </nav>
 
       {/* Hero Section */}
-      <section className="px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-10 pb-8 max-w-7xl w-full mx-auto">
-        <div className="bg-gradient-to-br from-navy-950 via-navy-900 to-royal-900 text-white rounded-[28px] sm:rounded-[32px] p-5 sm:p-10 lg:p-14 text-center relative overflow-hidden shadow-ios border border-white/10">
-          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-royal-500/20 blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+      <section className="px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-6 max-w-7xl w-full mx-auto">
+        <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden bg-navy-950 text-white shadow-ios border border-white/10">
+          {/* UNICAL Main Gate Photography with Navy/Royal Gradient Overlay */}
+          <img
+            src="/images/unical-gate.png"
+            alt="University of Calabar Main Gate"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
+          />
+          <div className="absolute inset-0 bg-gradient-to-br from-navy-950/95 via-navy-900/85 to-royal-900/75" />
 
-          <div className="max-w-3xl mx-auto relative z-10">
-            <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-royal-200 text-[11px] sm:text-xs font-semibold mb-5 sm:mb-6 border border-white/15 max-w-full">
+          <div className="relative z-10 px-5 py-10 sm:px-10 sm:py-14 lg:px-14 lg:py-16 text-center max-w-3xl mx-auto">
+            <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-royal-100 text-[11px] sm:text-xs font-semibold mb-5 border border-white/15 max-w-full">
               <ShieldCheck className="w-3.5 h-3.5 text-royal-300 flex-shrink-0" />
-              <span>2026/2027 First Semester Academic Portal</span>
+              <span>2026/2027 First Semester • 100 Level</span>
             </div>
 
-            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white mb-4 sm:mb-5 leading-[1.15]">
+            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white mb-4 leading-[1.14]">
               Academic Excellence for{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-royal-300 via-sky-200 to-emerald-200">
-                UNICAL Computer Science Freshers
-              </span>
+              <span className="text-sky-200">UNICAL Computer Science</span>
             </h2>
 
-            <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto mb-7 sm:mb-8 leading-relaxed">
-              Access your 7 departmental course notes, weekly schedules, lecture venue updates, and course assignments in one fast, distraction-free workspace.
+            <p className="text-sm sm:text-base text-slate-200/90 max-w-xl mx-auto mb-7 leading-relaxed">
+              Course notes, weekly schedules, lecture venues, and assignments in one fast workspace.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 onClick={onGetStarted}
-                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-7 py-3 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-sm shadow-glow flex items-center justify-center gap-2 transition ios-press"
+                className="w-full sm:w-auto min-h-[48px] px-6 sm:px-7 py-3 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition ios-press"
               >
-                <span>Get Started Now</span>
+                <span>Get Started</span>
                 <ArrowRight className="w-4 h-4 flex-shrink-0" />
               </button>
               <button
                 onClick={onLogin}
-                className="w-full sm:w-auto min-h-[48px] px-5 sm:px-7 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 backdrop-blur-sm transition ios-press"
+                className="w-full sm:w-auto min-h-[48px] px-6 sm:px-7 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/20 backdrop-blur-sm transition ios-press"
               >
-                Sign In to Your Dashboard
+                Sign In
               </button>
             </div>
           </div>
@@ -123,66 +126,66 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
 
       {/* Feature Pillars */}
       <section className="py-6 sm:py-10 px-3.5 sm:px-6 lg:px-8 max-w-7xl w-full mx-auto flex-1">
-        <div className="text-center max-w-2xl mx-auto mb-9">
-          <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-2">
+        <div className="text-center max-w-xl mx-auto mb-8">
+          <h3 className="text-xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-2">
             Built Strictly for 100 Level
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-            Zero clutter, zero ads. Engineered for clarity and reliability across desktop and mobile.
+            Zero clutter. Engineered for clarity on mobile and desktop.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-12">
-          <div className="ios-surface p-5 sm:p-6 hover:-translate-y-0.5 transition">
-            <div className="w-11 h-11 rounded-2xl bg-royal-50 dark:bg-royal-950/60 text-royal-600 dark:text-royal-400 flex items-center justify-center mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
+          <div className="ios-surface rounded-2xl p-5 hover:-translate-y-0.5 transition">
+            <div className="w-10 h-10 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-600 dark:text-royal-400 flex items-center justify-center mb-3.5">
               <BookOpen className="w-5 h-5" />
             </div>
-            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">7 Dedicated Courses</h4>
+            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1">7 Core Courses</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Curated lecture notes, syllabus, and PDF downloads for COS101, CSC181, GST111, MTH101, PHY101, PHY107, and STA111.
+              Verified lecture notes and PDFs for COS101, CSC181, GST111, MTH101, PHY101, PHY107, and STA111.
             </p>
           </div>
 
-          <div className="ios-surface p-5 sm:p-6 hover:-translate-y-0.5 transition">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-4">
+          <div className="ios-surface rounded-2xl p-5 hover:-translate-y-0.5 transition">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3.5">
               <Calendar className="w-5 h-5" />
             </div>
-            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">Weekly Timetable</h4>
+            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1">Weekly Timetable</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Real-time synchronized class schedule from Monday to Friday with exact lecture periods and lecturers.
+              Live Monday–Friday class schedule with periods and assigned lecturers.
             </p>
           </div>
 
-          <div className="ios-surface p-5 sm:p-6 hover:-translate-y-0.5 transition">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
+          <div className="ios-surface rounded-2xl p-5 hover:-translate-y-0.5 transition">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3.5">
               <MapPin className="w-5 h-5" />
             </div>
-            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">Lecture Venues</h4>
+            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1">Lecture Venues</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Immediate alert highlights whenever classes relocate between SLT, Labs, or Faculty complexes.
+              Instant venue updates across SLT, Labs, and Faculty halls.
             </p>
           </div>
 
-          <div className="ios-surface p-5 sm:p-6 hover:-translate-y-0.5 transition">
-            <div className="w-11 h-11 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-4">
+          <div className="ios-surface rounded-2xl p-5 hover:-translate-y-0.5 transition">
+            <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-3.5">
               <FileCheck2 className="w-5 h-5" />
             </div>
-            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1.5">Assignment Hub</h4>
+            <h4 className="font-bold text-sm text-slate-900 dark:text-white mb-1">Assignment Hub</h4>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              View coursework instructions, assessment marks, and submission deadlines across all courses in one place.
+              Coursework instructions, deadlines, and assessment details in one place.
             </p>
           </div>
         </div>
 
         {/* The 7 Courses Overview */}
-        <div className="bg-navy-950 dark:bg-slate-900/95 rounded-[28px] p-4 sm:p-8 text-white mb-12 border border-navy-800 dark:border-white/10 shadow-ios">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+        <div className="bg-navy-950 dark:bg-slate-900/95 rounded-2xl sm:rounded-3xl p-4 sm:p-7 text-white mb-10 border border-navy-800 dark:border-white/10 shadow-ios">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
             <div>
-              <span className="text-[11px] font-bold text-royal-400 uppercase tracking-widest">Departmental Curriculum</span>
-              <h4 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-0.5">Your Seven First Semester Courses</h4>
+              <span className="text-[11px] font-bold text-royal-400 uppercase tracking-widest">Curriculum</span>
+              <h4 className="text-lg sm:text-2xl font-bold tracking-tight text-white mt-0.5">First Semester Courses</h4>
             </div>
             <span className="px-3 py-1 rounded-full bg-white/10 text-xs font-semibold text-slate-200 border border-white/10">
-              16 Total Credit Units
+              16 Credit Units
             </span>
           </div>
 
@@ -190,9 +193,9 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
             {courses.map((course) => (
               <div
                 key={course.code}
-                className="bg-navy-900/80 dark:bg-slate-800/70 p-3.5 sm:p-4 rounded-2xl border border-navy-800/80 dark:border-white/10 flex items-start gap-3"
+                className="bg-navy-900/80 dark:bg-slate-800/70 p-3.5 rounded-xl border border-navy-800/80 dark:border-white/10 flex items-start gap-3"
               >
-                <span className="px-2.5 py-1 rounded-xl bg-royal-600/30 text-royal-300 font-bold text-xs border border-royal-500/30 flex-shrink-0">
+                <span className="px-2.5 py-1 rounded-lg bg-royal-600/30 text-royal-200 font-bold text-xs border border-royal-500/30 flex-shrink-0">
                   {course.code}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -205,23 +208,23 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
         </div>
 
         {/* Course Representative Section */}
-        <div className="max-w-3xl mx-auto mb-12">
+        <div className="max-w-3xl mx-auto mb-10">
           <div className="text-center mb-4">
-            <span className="text-[11px] font-bold text-royal-600 dark:text-royal-400 uppercase tracking-widest">Department Leadership</span>
-            <h4 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white mt-0.5">Meet Your Course Representative</h4>
+            <span className="text-[11px] font-bold text-royal-600 dark:text-royal-400 uppercase tracking-widest">Leadership</span>
+            <h4 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white mt-0.5">Course Representative</h4>
           </div>
           <CourseRepCard rep={courseRep} />
         </div>
 
         {/* ₦500 Access Fee Notice */}
-        <div className="ios-surface p-5 sm:p-9 text-center max-w-2xl mx-auto mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-royal-600 text-white flex items-center justify-center mx-auto mb-3.5 shadow-sm">
-            <CreditCard className="w-6 h-6" />
+        <div className="ios-surface rounded-2xl p-5 sm:p-8 text-center max-w-2xl mx-auto mb-6">
+          <div className="w-11 h-11 rounded-xl bg-royal-600 text-white flex items-center justify-center mx-auto mb-3 shadow-sm">
+            <CreditCard className="w-5 h-5" />
           </div>
-          <h4 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white mb-1">One-Time Departmental Access Fee</h4>
-          <div className="text-3xl font-black text-royal-600 dark:text-royal-400 mb-2">₦500</div>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-5 max-w-md mx-auto leading-relaxed">
-            Bank Transfer to OPay (Divine Christopher Inyang). Access to all 7 course notes and downloadable lecture materials unlocks permanently upon admin verification.
+          <h4 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white mb-1">One-Time Departmental Access Fee</h4>
+          <div className="text-2xl sm:text-3xl font-black text-royal-600 dark:text-royal-400 mb-2">₦500</div>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-4 max-w-md mx-auto leading-relaxed">
+            OPay transfer (Divine Christopher Inyang). Unlocks permanent access to all 7 course notes upon admin verification.
           </p>
           <div className="inline-flex flex-wrap items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 px-3.5 py-1.5 rounded-full max-w-full">
             <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
