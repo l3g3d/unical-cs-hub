@@ -1153,6 +1153,15 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
         locked: true,
       }));
 
+function normalizeAdminDisplayName(name, fallback = 'LEGEND') {
+  const raw = String(name || '').trim();
+  if (!raw) return fallback;
+  if (/^divine christopher inyang\s*\(course rep\)$/i.test(raw)) return 'LEGEND (Course Rep)';
+  if (/^divine christopher inyang$/i.test(raw)) return 'LEGEND';
+  if (/^course rep divine$/i.test(raw)) return 'Course Rep LEGEND';
+  return raw;
+}
+
   const [users, payments, submissions, complaints, auditLogs, readAnnouncementsMap] = await Promise.all([
     readKey(store, 'users', [INITIAL_ADMIN_USER]),
     readKey(store, 'payments', []),
@@ -1162,7 +1171,24 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     readKey(store, 'private_read_announcements', {}),
   ]);
 
-  const validAnnouncementIds = new Set(announcements.map((a) => a.id));
+  const normalizedCourseRep = courseRep
+    ? { ...courseRep, fullName: normalizeAdminDisplayName(courseRep.fullName, 'LEGEND') }
+    : courseRep;
+  const normalizedAnnouncements = Array.isArray(announcements)
+    ? announcements.map((a) => ({
+        ...a,
+        authorName: normalizeAdminDisplayName(a.authorName, 'LEGEND'),
+      }))
+    : announcements;
+  const normalizedUsers = Array.isArray(users)
+    ? users.map((u) =>
+        u.role === 'admin' || u.email?.trim().toLowerCase() === ADMIN_EMAIL
+          ? { ...u, fullName: normalizeAdminDisplayName(u.fullName, 'LEGEND') }
+          : u
+      )
+    : users;
+
+  const validAnnouncementIds = new Set(normalizedAnnouncements.map((a) => a.id));
   const readAnnouncementIds = Array.isArray(readAnnouncementsMap?.[callerEmail])
     ? readAnnouncementsMap[callerEmail].filter((id) => validAnnouncementIds.has(id))
     : [];
@@ -1175,14 +1201,14 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
       version: meta.version,
       updatedAt: meta.updatedAt,
       courses,
-      courseRep,
+      courseRep: normalizedCourseRep,
       notes: scopedNotes,
       timetable,
       venues,
       assignments,
-      announcements,
+      announcements: normalizedAnnouncements,
       readAnnouncementIds,
-      users,
+      users: normalizedUsers,
       payments,
       submissions,
       complaints,
@@ -1203,14 +1229,14 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     version: meta.version,
     updatedAt: meta.updatedAt,
     courses,
-    courseRep,
+    courseRep: normalizedCourseRep,
     notes: scopedNotes,
     timetable,
     venues,
     assignments,
-    announcements,
+    announcements: normalizedAnnouncements,
     readAnnouncementIds,
-    users: users.filter((u) => u.id === callerId || u.email?.trim().toLowerCase() === callerEmail),
+    users: normalizedUsers.filter((u) => u.id === callerId || u.email?.trim().toLowerCase() === callerEmail),
     payments: payments.filter((p) => p.studentId === callerId || p.studentEmail?.trim().toLowerCase() === callerEmail),
     submissions: submissions.filter(
       (s) => s.studentId === callerId || s.studentEmail?.trim().toLowerCase() === callerEmail
@@ -2104,13 +2130,14 @@ export async function publishAnnouncementRecord(input, adminUser) {
   }
 
   const announcements = await readKey(store, 'announcements', []);
+  const author = normalizeAdminDisplayName(input.authorName || adminUser?.fullName || 'LEGEND', 'LEGEND');
   const newAnn = {
     id: 'ann-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex'),
     title,
     content,
     priority: input.priority === 'URGENT' ? 'URGENT' : 'NORMAL',
     targetLevel: input.targetLevel || '100',
-    authorName: input.authorName || adminUser?.fullName || 'LEGEND',
+    authorName: author,
     createdAt: new Date().toISOString(),
   };
 

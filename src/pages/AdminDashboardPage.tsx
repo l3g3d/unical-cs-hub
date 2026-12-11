@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { DayOfWeek, CourseNote, Assignment } from '../types';
+import { DayOfWeek, CourseNote, Assignment, Announcement } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
 import { PdfViewerModal } from '../components/common/PdfViewerModal';
@@ -190,6 +190,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const [annSubmitting, setAnnSubmitting] = useState(false);
   const [annError, setAnnError] = useState<string | null>(null);
   const [annSuccess, setAnnSuccess] = useState(false);
+  const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
 
   // Notes Upload state (Strict validated pipeline)
   const noteFileRef = useRef<HTMLInputElement>(null);
@@ -505,7 +506,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         content: annContent.trim(),
         priority: annPriority,
         targetLevel: '100L',
-        authorName: courseRep.fullName || 'Super Admin',
+        authorName: 'LEGEND',
       });
       if (res.success) {
         setAnnTitle('');
@@ -975,12 +976,19 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   {announcements.map((a) => (
                     <div
                       key={a.id}
-                      className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 text-xs"
+                      className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 text-xs hover:border-royal-400/60 transition"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewingAnnouncement(a)}
+                        className="min-w-0 flex-1 text-left"
+                      >
                         <div className="font-bold text-slate-900 dark:text-white truncate">{a.title}</div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">{a.content}</div>
-                      </div>
+                        <div className="text-[10px] text-royal-600 dark:text-royal-400 font-semibold mt-0.5">
+                          Posted by {a.authorName} • Click to review
+                        </div>
+                      </button>
                       <button
                         type="button"
                         onClick={async () => {
@@ -3176,6 +3184,51 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               <button
                 type="button"
                 onClick={() => setViewingAssignment(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </IosModalSheet>
+
+      {/* View Announcement Modal */}
+      <IosModalSheet
+        isOpen={Boolean(viewingAnnouncement)}
+        onClose={() => setViewingAnnouncement(null)}
+        title={viewingAnnouncement?.title || 'Announcement'}
+        subtitle={
+          viewingAnnouncement
+            ? `Posted by ${viewingAnnouncement.authorName} • ${new Date(viewingAnnouncement.createdAt).toLocaleString()}`
+            : undefined
+        }
+        icon={<Megaphone className="w-4 h-4" />}
+        maxWidth="max-w-lg"
+      >
+        {viewingAnnouncement && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                  viewingAnnouncement.priority === 'URGENT'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-royal-100 dark:bg-royal-950/80 text-royal-800 dark:text-royal-300'
+                }`}
+              >
+                {viewingAnnouncement.priority === 'URGENT' ? 'Urgent Notice' : 'Departmental Notice'}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {viewingAnnouncement.targetLevel ? `${viewingAnnouncement.targetLevel} Level` : '100 Level'}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed text-xs sm:text-sm">
+              {viewingAnnouncement.content}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewingAnnouncement(null)}
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
               >
                 Close

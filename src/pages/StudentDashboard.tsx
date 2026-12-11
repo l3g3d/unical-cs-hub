@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
+import { Announcement } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
-import { PageHeroBanner } from '../components/ui/IosPrimitives';
+import { PageHeroBanner, IosModalSheet } from '../components/ui/IosPrimitives';
 import {
   BookOpen,
   Calendar,
@@ -26,6 +27,7 @@ interface Props {
 export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { courses, courseRep, timetable, assignments, announcements, notes } = useData();
+  const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
 
   const isApproved = user?.role === 'admin' || user?.paymentStatus === 'APPROVED';
 
@@ -252,23 +254,26 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             ) : (
               <div className="space-y-2.5">
                 {announcements.map((ann) => (
-                  <div
+                  <button
                     key={ann.id}
-                    className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 text-xs"
+                    type="button"
+                    onClick={() => setViewingAnnouncement(ann)}
+                    className="w-full text-left p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 hover:border-royal-400/60 transition text-xs ios-press"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="font-bold text-slate-900 dark:text-white">{ann.title}</span>
                       {ann.priority === 'URGENT' && (
-                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300">
+                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 flex-shrink-0">
                           URGENT
                         </span>
                       )}
                     </div>
                     <p className="text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">{ann.content}</p>
-                    <div className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">
-                      {ann.authorName} • {new Date(ann.createdAt).toLocaleDateString()}
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+                      <span>Posted by {ann.authorName} • {new Date(ann.createdAt).toLocaleDateString()}</span>
+                      <span className="text-royal-600 dark:text-royal-400 font-semibold flex-shrink-0">Review</span>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -317,6 +322,51 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
           </div>
         </div>
       </div>
+
+      {/* Review Announcement Modal */}
+      <IosModalSheet
+        isOpen={Boolean(viewingAnnouncement)}
+        onClose={() => setViewingAnnouncement(null)}
+        title={viewingAnnouncement?.title || 'Departmental Notice'}
+        subtitle={
+          viewingAnnouncement
+            ? `Posted by ${viewingAnnouncement.authorName} • ${new Date(viewingAnnouncement.createdAt).toLocaleString()}`
+            : undefined
+        }
+        icon={<Megaphone className="w-4 h-4" />}
+        maxWidth="max-w-lg"
+      >
+        {viewingAnnouncement && (
+          <div className="space-y-4 text-xs">
+            <div className="flex items-center gap-2">
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                  viewingAnnouncement.priority === 'URGENT'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-royal-100 dark:bg-royal-950/80 text-royal-800 dark:text-royal-300'
+                }`}
+              >
+                {viewingAnnouncement.priority === 'URGENT' ? 'Urgent Notice' : 'Departmental Notice'}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {viewingAnnouncement.targetLevel ? `${viewingAnnouncement.targetLevel} Level` : '100 Level'}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed text-xs sm:text-sm">
+              {viewingAnnouncement.content}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setViewingAnnouncement(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </IosModalSheet>
     </div>
   );
 };
