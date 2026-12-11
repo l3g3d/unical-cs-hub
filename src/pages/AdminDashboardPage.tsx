@@ -736,7 +736,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       const testCode = Math.floor(100000 + Math.random() * 900000).toString();
       const res = await EmailService.dispatchOtpEmail({
         to: 'divineinyang636@gmail.com',
-        fullName: 'Divine Christopher Inyang',
+        fullName: 'LEGEND',
         type: 'TEST_EMAIL',
         code: testCode,
       });
@@ -2844,6 +2844,22 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   ))
                 )}
               </div>
+
+              {Array.isArray(student.matricHistory) && student.matricHistory.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/10 space-y-1.5">
+                  <div className="font-bold text-[11px] uppercase tracking-wider text-slate-500">
+                    Matriculation Number Change History ({student.matricHistory.length})
+                  </div>
+                  {student.matricHistory.map((h, idx) => (
+                    <div key={`${h.changedAt}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono text-slate-700 dark:text-slate-200">
+                        {h.previousMatric || 'N/A'} → <strong className="text-royal-600 dark:text-royal-400">{h.newMatric}</strong>
+                      </span>
+                      <span className="text-slate-400">{new Date(h.changedAt).toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-white/10">
                 <div className="flex flex-wrap items-center gap-2">

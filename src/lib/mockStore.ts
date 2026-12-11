@@ -73,7 +73,7 @@ const INITIAL_COURSES: Course[] = [
 
 const INITIAL_COURSE_REP: CourseRepresentative = {
   id: 'rep-01',
-  fullName: 'Divine Christopher Inyang',
+  fullName: 'LEGEND',
   position: '100 Level Course Representative',
   department: 'Computer Science Department, UNICAL',
   level: '100 Level',
@@ -94,7 +94,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'COS101_Lecture1_History_of_Computing.pdf',
     fileSize: '1.4 MB',
     uploadDate: '2026-11-10T10:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-cos-02',
@@ -106,7 +106,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'COS101_Lecture2_Binary_Arithmetic.pdf',
     fileSize: '2.1 MB',
     uploadDate: '2026-11-15T14:30:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-csc-01',
@@ -118,7 +118,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'CSC181_Lab_Manual_Week1.pdf',
     fileSize: '950 KB',
     uploadDate: '2026-11-12T09:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-mth-01',
@@ -130,7 +130,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'MTH101_Set_Theory_Module1.pdf',
     fileSize: '3.2 MB',
     uploadDate: '2026-11-08T11:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-phy-01',
@@ -142,7 +142,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'PHY101_Mechanics_Lectures_1_to_3.pdf',
     fileSize: '2.8 MB',
     uploadDate: '2026-11-14T08:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-sta-01',
@@ -154,7 +154,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'STA111_Measures_of_Dispersion.pdf',
     fileSize: '1.8 MB',
     uploadDate: '2026-11-16T12:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   },
   {
     id: 'note-gst-01',
@@ -166,7 +166,7 @@ const INITIAL_NOTES: CourseNote[] = [
     fileName: 'GST111_English_Communication_Guide.pdf',
     fileSize: '1.1 MB',
     uploadDate: '2026-11-05T10:00:00Z',
-    uploadedBy: 'Course Rep Divine'
+    uploadedBy: 'Course Rep LEGEND'
   }
 ];
 
@@ -353,7 +353,7 @@ const INITIAL_ANNOUNCEMENTS: Announcement[] = [
     content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦500 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
     priority: 'URGENT',
     targetLevel: '100',
-    authorName: 'Divine Christopher Inyang (Course Rep)',
+    authorName: 'LEGEND (Course Rep)',
     createdAt: '2026-11-15T08:00:00Z'
   },
   {
@@ -374,7 +374,7 @@ const INITIAL_COMPLAINTS: Complaint[] = [];
 const INITIAL_AUDIT_LOGS: AuditLog[] = [
   {
     id: 'log-1',
-    adminName: 'Divine Christopher Inyang',
+    adminName: 'LEGEND',
     action: 'PORTAL_INITIALIZATION',
     details: 'Initialized UNICAL CS HUB portal with 7 initial 100L courses and official timetable.',
     timestamp: '2026-11-15T08:00:00Z'

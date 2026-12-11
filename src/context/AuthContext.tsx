@@ -39,6 +39,13 @@ interface AuthContextType {
   updateProfile: (
     updates: Partial<UserProfile> & { avatarBase64?: string; avatarFileName?: string; mimeType?: string }
   ) => Promise<{ success: boolean; error?: string }>;
+  requestMatricChangeOtp: (
+    newMatricNumber: string
+  ) => Promise<{ success: boolean; email?: string; cooldownSeconds?: number; retryAfterSeconds?: number; error?: string }>;
+  confirmMatricChange: (
+    newMatricNumber: string,
+    otp: string
+  ) => Promise<{ success: boolean; error?: string }>;
   banUser: (studentId: string, reason?: string) => Promise<{ success: boolean; error?: string }>;
   unbanUser: (studentId: string) => Promise<{ success: boolean; error?: string }>;
 }
@@ -49,7 +56,7 @@ const DEFAULT_USERS: UserProfile[] = [
   {
     id: 'user-admin-divine',
     email: ADMIN_EMAIL,
-    fullName: 'Divine Christopher Inyang',
+    fullName: 'LEGEND',
     matricNumber: '23/095144000',
     role: 'admin',
     isEmailVerified: true,
@@ -491,7 +498,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         delivered: false,
         error:
           dispatchResult.error ||
-          'Password reset email could not be delivered. Please contact Course Representative Divine.',
+          'Password reset email could not be delivered. Please contact Course Representative LEGEND.',
       };
     }
 
@@ -593,6 +600,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const requestMatricChangeOtp = async (newMatricNumber: string) => {
+    if (!user) return { success: false, error: 'Not signed in.' };
+    const res = await ApiSync.requestMatricChangeOtpRemotely(newMatricNumber);
+    if (!res.success) {
+      return {
+        success: false,
+        retryAfterSeconds: res.retryAfterSeconds,
+        error: res.error || 'Could not send verification code.',
+      };
+    }
+    return {
+      success: true,
+      email: res.email || user.email,
+      cooldownSeconds: res.cooldownSeconds || 60,
+    };
+  };
+
+  const confirmMatricChange = async (newMatricNumber: string, otp: string) => {
+    if (!user) return { success: false, error: 'Not signed in.' };
+    const res = await ApiSync.confirmMatricChangeRemotely(newMatricNumber, otp);
+    if (!res.success || !res.record) {
+      return { success: false, error: res.error || 'Could not verify code or update matriculation number.' };
+    }
+    const updated: UserProfile = {
+      ...user,
+      matricNumber: res.record.matricNumber,
+      matricUpdatedAt: res.record.matricUpdatedAt,
+      matricHistory: res.record.matricHistory,
+    };
+    setUser(updated);
+    localStorage.setItem('unical_hub_current_user', JSON.stringify(updated));
+
+    const all = registeredUsers.map((u) => (u.id === user.id ? updated : u));
+    setRegisteredUsers(all);
+    localStorage.setItem('unical_hub_registered_users', JSON.stringify(all));
+    return { success: true };
+  };
+
   const isAdmin = isAdminUser(user);
 
   return (
@@ -614,6 +659,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         markPaymentPending,
         getOtpInfo,
         updateProfile,
+        requestMatricChangeOtp,
+        confirmMatricChange,
         banUser,
         unbanUser,
       }}

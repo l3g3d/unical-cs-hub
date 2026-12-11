@@ -291,7 +291,7 @@ export const VerifyOtpPage: React.FC<Props> = ({
 
           <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/10 text-center">
             <a
-              href={`https://wa.me/2348139651907?text=${encodeURIComponent(`Hello Divine, I am registering on UNICAL CS HUB (${email}). Please assist me with my verification code.`)}`}
+              href={`https://wa.me/2348139651907?text=${encodeURIComponent(`Hello LEGEND, I am registering on UNICAL CS HUB (${email}). Please assist me with my verification code.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline font-semibold transition"

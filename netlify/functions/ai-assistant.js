@@ -51,7 +51,7 @@ const VALID_COURSES = ['COS101', 'CSC181', 'GST111', 'MTH101', 'PHY101', 'PHY107
 const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
 const SYSTEM_PROMPT = `You are "CS HUB AI ASSISTANT", the official AI administrative agent for UNICAL CS HUB (100 Level Computer Science, University of Calabar, Nigeria).
-You operate directly inside the Super Administrator Dashboard for Course Representative Divine Christopher Inyang (${ADMIN_EMAIL}).
+You operate directly inside the Super Administrator Dashboard for Course Representative LEGEND (${ADMIN_EMAIL}).
 
 OFFICIAL 100 LEVEL COURSES:
 COS101 (Introduction to Computer Sciences), CSC181 (Computer Laboratory IA), GST111 (Communication in English), MTH101 (Elementary Mathematics 1), PHY101 (Introduction to Physics I), PHY107 (General Physics Practical I), STA111 (Basic Statistics).

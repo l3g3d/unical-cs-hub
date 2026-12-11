@@ -163,7 +163,7 @@ export const INITIAL_COURSES = [
 
 export const INITIAL_COURSE_REP = {
   id: 'rep-01',
-  fullName: 'Divine Christopher Inyang',
+  fullName: 'LEGEND',
   position: '100 Level Course Representative',
   department: 'Computer Science Department, UNICAL',
   level: '100 Level',
@@ -176,7 +176,7 @@ export const INITIAL_COURSE_REP = {
 export const INITIAL_ADMIN_USER = {
   id: 'user-admin-divine',
   email: ADMIN_EMAIL,
-  fullName: 'Divine Christopher Inyang',
+  fullName: 'LEGEND',
   matricNumber: '23/095144000',
   role: 'admin',
   isEmailVerified: true,
@@ -196,7 +196,7 @@ export const INITIAL_NOTES = [
     fileName: 'COS101_Lecture1_History_of_Computing.pdf',
     fileSize: '1.4 MB',
     uploadDate: '2026-11-10T10:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-cos-02',
@@ -208,7 +208,7 @@ export const INITIAL_NOTES = [
     fileName: 'COS101_Lecture2_Binary_Arithmetic.pdf',
     fileSize: '2.1 MB',
     uploadDate: '2026-11-15T14:30:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-csc-01',
@@ -220,7 +220,7 @@ export const INITIAL_NOTES = [
     fileName: 'CSC181_Lab_Manual_Week1.pdf',
     fileSize: '950 KB',
     uploadDate: '2026-11-12T09:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-mth-01',
@@ -232,7 +232,7 @@ export const INITIAL_NOTES = [
     fileName: 'MTH101_Set_Theory_Module1.pdf',
     fileSize: '3.2 MB',
     uploadDate: '2026-11-08T11:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-phy-01',
@@ -244,7 +244,7 @@ export const INITIAL_NOTES = [
     fileName: 'PHY101_Mechanics_Lectures_1_to_3.pdf',
     fileSize: '2.8 MB',
     uploadDate: '2026-11-14T08:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-sta-01',
@@ -256,7 +256,7 @@ export const INITIAL_NOTES = [
     fileName: 'STA111_Measures_of_Dispersion.pdf',
     fileSize: '1.8 MB',
     uploadDate: '2026-11-16T12:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
   {
     id: 'note-gst-01',
@@ -268,7 +268,7 @@ export const INITIAL_NOTES = [
     fileName: 'GST111_English_Communication_Guide.pdf',
     fileSize: '1.1 MB',
     uploadDate: '2026-11-05T10:00:00Z',
-    uploadedBy: 'Course Rep Divine',
+    uploadedBy: 'Course Rep LEGEND',
   },
 ];
 
@@ -455,7 +455,7 @@ export const INITIAL_ANNOUNCEMENTS = [
     content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦500 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
     priority: 'URGENT',
     targetLevel: '100',
-    authorName: 'Divine Christopher Inyang (Course Rep)',
+    authorName: 'LEGEND (Course Rep)',
     createdAt: '2026-11-15T08:00:00Z',
   },
   {
@@ -534,7 +534,7 @@ export async function ensureInitialized() {
   const auditLogs = Array.isArray(legacy?.auditLogs) ? legacy.auditLogs : [
     {
       id: 'log-1',
-      adminName: 'Divine Christopher Inyang',
+      adminName: 'LEGEND',
       action: 'PORTAL_CENTRAL_INIT',
       details: 'Initialized UNICAL CS HUB centralized database store.',
       timestamp: new Date().toISOString(),
@@ -586,7 +586,7 @@ async function appendAuditLog(store, adminName, action, details) {
   const logs = await readKey(store, 'auditLogs', []);
   const entry = {
     id: 'log-' + Date.now() + '-' + crypto.randomBytes(2).toString('hex'),
-    adminName: adminName || 'Divine Christopher Inyang',
+    adminName: adminName || 'LEGEND',
     action,
     details,
     timestamp: new Date().toISOString(),
@@ -753,10 +753,17 @@ export async function updateServerSecrets(partialSecrets, adminUser) {
 // AUTHENTICATION HANDLERS (LOGIN / OTP / REGISTER / PASSWORD)
 // ============================================================
 function otpStorageMeta(normEmail, type) {
-  const isReset = type === 'PASSWORD_RESET_OTP';
   const emailHash = crypto.createHash('sha256').update(normEmail).digest('hex').slice(0, 32);
-  const blobKey = `private_otp_${isReset ? 'reset' : 'reg'}_${emailHash}`;
-  const legacyKey = isReset ? `reset_${normEmail}` : normEmail;
+  let kind = 'reg';
+  let legacyKey = normEmail;
+  if (type === 'PASSWORD_RESET_OTP') {
+    kind = 'reset';
+    legacyKey = `reset_${normEmail}`;
+  } else if (type === 'MATRIC_CHANGE_OTP') {
+    kind = 'matric';
+    legacyKey = `matric_${normEmail}`;
+  }
+  const blobKey = `private_otp_${kind}_${emailHash}`;
   const supaPath = `otps/${blobKey}.json`;
   return { blobKey, legacyKey, supaPath };
 }
@@ -822,6 +829,9 @@ export async function storeServerOtp({ email, code, type, meta }) {
         ? incomingName
         : existing?.meta?.fullName || incomingName || '',
     matricNumber: incomingMatric || existing?.meta?.matricNumber || '',
+    ...(meta?.userId ? { userId: meta.userId } : {}),
+    ...(meta?.newMatricNumber ? { newMatricNumber: String(meta.newMatricNumber).trim().toUpperCase() } : {}),
+    ...(typeof meta?.attempts === 'number' ? { attempts: meta.attempts } : {}),
   };
 
   const record = {
@@ -1681,7 +1691,7 @@ export async function uploadNoteRecord(input, adminUser) {
     status: 'published',
     uploadDate: nowIso,
     updatedAt: nowIso,
-    uploadedBy: adminUser?.fullName || 'Course Rep Divine',
+    uploadedBy: adminUser?.fullName || 'Course Rep LEGEND',
   };
 
   try {
@@ -2021,7 +2031,7 @@ export async function createAssignmentRecord(input, adminUser) {
     instructions,
     dueDate,
     maxScore: Number(input.maxScore) || 20,
-    createdBy: input.createdBy || adminUser?.fullName || 'Course Rep Divine',
+    createdBy: input.createdBy || adminUser?.fullName || 'Course Rep LEGEND',
     createdAt: new Date().toISOString(),
   };
 
@@ -2100,7 +2110,7 @@ export async function publishAnnouncementRecord(input, adminUser) {
     content,
     priority: input.priority === 'URGENT' ? 'URGENT' : 'NORMAL',
     targetLevel: input.targetLevel || '100',
-    authorName: input.authorName || adminUser?.fullName || 'Divine Christopher Inyang',
+    authorName: input.authorName || adminUser?.fullName || 'LEGEND',
     createdAt: new Date().toISOString(),
   };
 
@@ -2363,6 +2373,231 @@ export async function updateUserBanRecord({ studentId, isBanned, reason }, admin
   );
   const meta = await bumpVersion(store);
   return { success: true, record: found, meta };
+}
+
+export async function requestMatricChangeOtpRecord(data, callerUser) {
+  const store = await ensureInitialized();
+  if (!callerUser || !callerUser.email) {
+    return { success: false, error: 'Authentication required.' };
+  }
+
+  const newMatric = String(data?.newMatricNumber || '').trim().toUpperCase();
+  if (!newMatric || newMatric.length < 5 || newMatric.length > 30 || !/^[A-Z0-9/-]+$/.test(newMatric)) {
+    return {
+      success: false,
+      error: 'Enter a valid matriculation/registration number (5–30 characters: letters, numbers, "/" or "-").',
+    };
+  }
+
+  const currentMatric = String(callerUser.matricNumber || '').trim().toUpperCase();
+  if (newMatric === currentMatric) {
+    return {
+      success: false,
+      error: 'The new matriculation number must be different from your current one.',
+    };
+  }
+
+  const users = await readKey(store, 'users', []);
+  const duplicate = users.find(
+    (u) =>
+      u.id !== callerUser.id &&
+      String(u.matricNumber || '').trim().toUpperCase() === newMatric
+  );
+  if (duplicate) {
+    return {
+      success: false,
+      error: 'This matriculation/registration number is already registered to another student.',
+    };
+  }
+
+  const normEmail = callerUser.email.trim().toLowerCase();
+  const existingOtp = await readServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+  const cooldownMs = 60 * 1000;
+  if (existingOtp?.createdAt && Date.now() - existingOtp.createdAt < cooldownMs) {
+    const waitSec = Math.max(1, Math.ceil((cooldownMs - (Date.now() - existingOtp.createdAt)) / 1000));
+    return {
+      success: false,
+      retryAfterSeconds: waitSec,
+      error: `Please wait ${waitSec}s before requesting another verification code.`,
+    };
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  await storeServerOtp({
+    email: normEmail,
+    code,
+    type: 'MATRIC_CHANGE_OTP',
+    meta: {
+      fullName: callerUser.fullName,
+      userId: callerUser.id,
+      newMatricNumber: newMatric,
+      attempts: 0,
+    },
+  });
+
+  return {
+    success: true,
+    email: normEmail,
+    fullName: callerUser.fullName,
+    newMatricNumber: newMatric,
+    code,
+  };
+}
+
+export async function clearMatricChangeOtp(email) {
+  const store = await ensureInitialized();
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (normEmail) {
+    await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+  }
+}
+
+export async function confirmMatricChangeRecord(data, callerUser) {
+  const store = await ensureInitialized();
+  if (!callerUser || !callerUser.email) {
+    return { success: false, error: 'Authentication required.' };
+  }
+
+  const normEmail = callerUser.email.trim().toLowerCase();
+  const otpRecord = await readServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+  if (!otpRecord || !otpRecord.code) {
+    return { success: false, error: 'No active verification code found. Please request a new code.' };
+  }
+
+  if (otpRecord.expiresAt && Date.now() > otpRecord.expiresAt) {
+    await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+    return { success: false, error: 'Verification code has expired. Please request a new code.' };
+  }
+
+  if (otpRecord.meta?.userId && otpRecord.meta.userId !== callerUser.id) {
+    return { success: false, error: 'Verification code does not match the signed-in account.' };
+  }
+
+  const submittedCode = normalizeOtpDigits(data?.otp);
+  const expectedCode = normalizeOtpDigits(otpRecord.code);
+  const attempts = Number(otpRecord.meta?.attempts || 0);
+
+  if (!submittedCode || submittedCode !== expectedCode) {
+    const nextAttempts = attempts + 1;
+    if (nextAttempts >= 5) {
+      await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+      return {
+        success: false,
+        error: 'Too many invalid attempts. Verification code invalidated — please request a new one.',
+      };
+    }
+    await storeServerOtp({
+      email: normEmail,
+      code: otpRecord.code,
+      type: 'MATRIC_CHANGE_OTP',
+      meta: {
+        ...otpRecord.meta,
+        attempts: nextAttempts,
+      },
+    });
+    return {
+      success: false,
+      error: `Invalid verification code (${5 - nextAttempts} attempt${5 - nextAttempts === 1 ? '' : 's'} remaining).`,
+    };
+  }
+
+  const targetMatric = String(otpRecord.meta?.newMatricNumber || '').trim().toUpperCase();
+  const requestedMatric = String(data?.newMatricNumber || targetMatric).trim().toUpperCase();
+  if (!targetMatric || requestedMatric !== targetMatric) {
+    return {
+      success: false,
+      error: 'Matriculation number mismatch. Please request a fresh verification code.',
+    };
+  }
+
+  const users = await readKey(store, 'users', []);
+  const duplicate = users.find(
+    (u) =>
+      u.id !== callerUser.id &&
+      String(u.matricNumber || '').trim().toUpperCase() === targetMatric
+  );
+  if (duplicate) {
+    await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+    return {
+      success: false,
+      error: 'This matriculation/registration number was claimed by another account. Please choose another.',
+    };
+  }
+
+  let updatedUser = null;
+  let previousMatric = callerUser.matricNumber || '';
+  const changedAt = new Date().toISOString();
+
+  const nextUsers = users.map((u) => {
+    if (u.id === callerUser.id || u.email?.toLowerCase() === normEmail) {
+      previousMatric = u.matricNumber || previousMatric;
+      const historyEntry = {
+        previousMatric,
+        newMatric: targetMatric,
+        changedAt,
+      };
+      const prevHistory = Array.isArray(u.matricHistory) ? u.matricHistory : [];
+      updatedUser = {
+        ...u,
+        matricNumber: targetMatric,
+        matricUpdatedAt: changedAt,
+        matricHistory: [historyEntry, ...prevHistory.slice(0, 19)],
+      };
+      return updatedUser;
+    }
+    return u;
+  });
+
+  if (!updatedUser) {
+    return { success: false, error: 'Student profile record not found.' };
+  }
+
+  await writeKey(store, 'users', nextUsers);
+
+  // Synchronize connected records (preserving original studentId and payment/access statuses)
+  const syncCollection = async (key) => {
+    const list = await readKey(store, key, []);
+    if (!Array.isArray(list) || list.length === 0) return;
+    let changed = false;
+    const nextList = list.map((item) => {
+      if (
+        item &&
+        (item.studentId === callerUser.id ||
+          (item.studentEmail && item.studentEmail.toLowerCase() === normEmail))
+      ) {
+        if (item.matricNumber !== targetMatric) {
+          changed = true;
+          return { ...item, matricNumber: targetMatric };
+        }
+      }
+      return item;
+    });
+    if (changed) {
+      await writeKey(store, key, nextList);
+    }
+  };
+
+  await Promise.all([
+    syncCollection('payments'),
+    syncCollection('submissions'),
+    syncCollection('complaints'),
+  ]);
+
+  await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
+  await appendAuditLog(
+    store,
+    updatedUser.fullName,
+    'MATRIC_NUMBER_CHANGED',
+    `${updatedUser.fullName} updated matric number from ${previousMatric || 'N/A'} to ${targetMatric}`
+  );
+
+  const meta = await bumpVersion(store);
+  const { passwordHash: _ph, ...safeRecord } = updatedUser;
+  return {
+    success: true,
+    record: safeRecord,
+    meta,
+  };
 }
 
 export async function updateOwnProfileRecord(updates, callerUser) {

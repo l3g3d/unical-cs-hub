@@ -29,7 +29,7 @@ export interface ChatMessage {
 const SYSTEM_INSTRUCTIONS = `You are "CS HUB AI ASSISTANT", the official academic AI helper for the Course Representative and Administrators of the Computer Science Department (100 Level), University of Calabar, Nigeria.
 
 YOUR MISSION:
-Help the administrator manage the departmental portal through natural conversation and voice commands. You assist the Course Representative (Divine Christopher Inyang).
+Help the administrator manage the departmental portal through natural conversation and voice commands. You assist the Course Representative (LEGEND).
 
 THE SEVEN UNICAL 100L COURSES:
 1. COS101 — Introduction to Computer Sciences
@@ -364,7 +364,7 @@ function fallbackRuleExtractor(input: string): { message: string; action: AiProp
         type: 'UPDATE_COURSE_REP',
         summary: `Update Course Representative official profile information`,
         details: {
-          fullName: 'Divine Christopher Inyang',
+          fullName: 'LEGEND',
           phone: phoneMatch ? phoneMatch[0] : '08139651907',
           email: emailMatch ? emailMatch[0] : 'divineinyang636@gmail.com',
         },
@@ -382,7 +382,7 @@ function fallbackRuleExtractor(input: string): { message: string; action: AiProp
   }
 
   return {
-    message: `Hello Course Rep Divine! I am your CS HUB AI Assistant. I can help you accurately manage:\n• Timetable classes (specify course, day, time, venue)\n• Lecture venue relocations\n• Course assignments & lecture notes\n• Departmental announcements\n\nTell me what you need done and I will execute it precisely without guessing.`,
+    message: `Hello Course Rep LEGEND! I am your CS HUB AI Assistant. I can help you accurately manage:\n• Timetable classes (specify course, day, time, venue)\n• Lecture venue relocations\n• Course assignments & lecture notes\n• Departmental announcements\n\nTell me what you need done and I will execute it precisely without guessing.`,
     action: null
   };
 }

@@ -84,7 +84,7 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
-  const adminName = user?.fullName || 'Course Rep Divine';
+  const adminName = user?.fullName || 'Course Rep LEGEND';
 
   const [courses, setCourses] = useState<Course[]>(MockStore.getCourses());
   const [courseRep, setCourseRep] = useState<CourseRepresentative>(MockStore.getCourseRep());

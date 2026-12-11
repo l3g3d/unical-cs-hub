@@ -17,6 +17,12 @@ export interface UserProfile {
   isBanned?: boolean;
   bannedAt?: string;
   banReason?: string;
+  matricUpdatedAt?: string;
+  matricHistory?: Array<{
+    previousMatric: string;
+    newMatric: string;
+    changedAt: string;
+  }>;
 }
 
 export interface Course {

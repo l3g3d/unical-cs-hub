@@ -168,7 +168,7 @@ function generateEmailHtml({ title, subtitle, badgeText, code, recipientName, no
       <strong>UNICAL CS HUB — Academic Portal</strong><br>
       Department of Computer Science, Faculty of Physical Sciences<br>
       University of Calabar, P.M.B. 1115, Calabar, Cross River State, Nigeria.<br>
-      <em>Managed by 100 Level Course Representative (Divine Christopher Inyang)</em>
+      <em>Managed by 100 Level Course Representative (LEGEND)</em>
     </div>
   </div>
 </body>
@@ -333,6 +333,116 @@ function sendWithSmtp({ host, port = 465, user, pass, to, subject, html }) {
   });
 }
 
+export async function deliverOtpEmail({
+  to,
+  fullName,
+  type,
+  code,
+  newMatricNumber,
+  clientApiKey,
+  clientProvider,
+  clientSmtpPass,
+}) {
+  const cleanCode = String(code || '').replace(/\D/g, '') || String(code || '').trim();
+  let subject = `UNICAL CS HUB — Your Verification Code: ${cleanCode}`;
+  let title = 'Verify Your Email Address';
+  let subtitle =
+    'Thank you for registering on UNICAL CS HUB. Enter the 6-digit verification code below to verify your student email and activate your account:';
+  let badgeText = 'Email Verification';
+
+  if (type === 'PASSWORD_RESET_OTP') {
+    subject = `UNICAL CS HUB — Password Recovery Code: ${cleanCode}`;
+    title = 'Password Recovery Code';
+    subtitle =
+      'We received a request to reset the password for your UNICAL CS HUB student account. Enter the 6-digit recovery code below:';
+    badgeText = 'Password Reset';
+  } else if (type === 'MATRIC_CHANGE_OTP') {
+    subject = `UNICAL CS HUB — Matriculation Number Change Code: ${cleanCode}`;
+    title = 'Confirm Matriculation Number Change';
+    subtitle = `We received a request to update your matriculation/registration number${
+      newMatricNumber ? ` to <strong>${newMatricNumber}</strong>` : ''
+    }. Enter this 6-digit verification code in your Profile to confirm the change:`;
+    badgeText = 'Matriculation Update';
+  } else if (type === 'TEST_EMAIL') {
+    subject = `UNICAL CS HUB — Live Email Test Code: ${cleanCode}`;
+    title = 'System Diagnostic Test';
+    subtitle =
+      'This is a live test email sent from your UNICAL CS HUB administrator dashboard to verify production email deliverability.';
+    badgeText = 'Diagnostic Test';
+  }
+
+  const html = generateEmailHtml({
+    title,
+    subtitle,
+    badgeText,
+    code: cleanCode,
+    recipientName: fullName,
+    noteText: 'Please keep this email for your reference as an enrolled 100 level student of Computer Science.',
+  });
+
+  const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${cleanCode}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— LEGEND (Course Representative)`;
+
+  const secrets = await getServerSecrets();
+  const isBrevo = (clientApiKey && clientApiKey.startsWith('xkeysib-')) || clientProvider === 'brevo';
+  const brevoKey = secrets.brevoApiKey || (isBrevo ? clientApiKey : null);
+  const resendKey = (!isBrevo ? clientApiKey : null) || process.env.RESEND_API_KEY;
+  const smtpPass = clientSmtpPass || process.env.SMTP_PASS;
+  const smtpUser = process.env.SMTP_USER || 'divineinyang636@gmail.com';
+  const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
+
+  let deliveryResult = null;
+  let usedProvider = 'serverless-dispatcher';
+  let providerError = null;
+
+  if (brevoKey) {
+    try {
+      const sender = process.env.EMAIL_FROM || 'divineinyang636@gmail.com';
+      deliveryResult = await sendWithBrevo(brevoKey, sender, to, subject, html, plainText);
+      usedProvider = 'brevo';
+    } catch (brevoErr) {
+      console.warn('[EmailFunction] Brevo error:', brevoErr.message);
+      providerError = brevoErr.message;
+    }
+  }
+
+  if (!deliveryResult && smtpPass) {
+    try {
+      deliveryResult = await sendWithSmtp({
+        host: smtpHost,
+        port: 465,
+        user: smtpUser,
+        pass: smtpPass,
+        to,
+        subject,
+        html,
+      });
+      usedProvider = 'gmail-smtp';
+      providerError = null;
+    } catch (smtpErr) {
+      console.warn('[EmailFunction] SMTP error:', smtpErr.message);
+      if (!providerError) providerError = smtpErr.message;
+    }
+  }
+
+  if (!deliveryResult && resendKey) {
+    try {
+      const fromEmail = process.env.EMAIL_FROM || 'UNICAL CS HUB <onboarding@resend.dev>';
+      deliveryResult = await sendWithResend(resendKey, fromEmail, to, subject, html, plainText);
+      usedProvider = 'resend';
+      providerError = null;
+    } catch (resendErr) {
+      console.warn('[EmailFunction] Resend error:', resendErr.message);
+      if (!providerError) providerError = resendErr.message;
+    }
+  }
+
+  return {
+    delivered: Boolean(deliveryResult?.ok),
+    provider: usedProvider,
+    error: deliveryResult?.ok ? undefined : (providerError || 'No email delivery provider configured or dispatch failed.'),
+  };
+}
+
 async function handleEvent(event) {
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -388,103 +498,28 @@ async function handleEvent(event) {
       otpStored = true;
     }
 
-    let subject = `UNICAL CS HUB — Your Verification Code: ${cleanCode}`;
-    let title = 'Verify Your Email Address';
-    let subtitle =
-      'Thank you for registering on UNICAL CS HUB. Enter the 6-digit verification code below to verify your student email and activate your account:';
-    let badgeText = 'Email Verification';
-
-    if (type === 'PASSWORD_RESET_OTP') {
-      subject = `UNICAL CS HUB — Password Recovery Code: ${cleanCode}`;
-      title = 'Password Recovery Code';
-      subtitle =
-        'We received a request to reset the password for your UNICAL CS HUB student account. Enter the 6-digit recovery code below:';
-      badgeText = 'Password Reset';
-    } else if (type === 'TEST_EMAIL') {
-      subject = `UNICAL CS HUB — Live Email Test Code: ${cleanCode}`;
-      title = 'System Diagnostic Test';
-      subtitle =
-        'This is a live test email sent from your UNICAL CS HUB administrator dashboard to verify production email deliverability.';
-      badgeText = 'Diagnostic Test';
-    }
-
-    const html = generateEmailHtml({
-      title,
-      subtitle,
-      badgeText,
+    const delivery = await deliverOtpEmail({
+      to,
+      fullName,
+      type,
       code: cleanCode,
-      recipientName: fullName,
-      noteText: 'Please keep this email for your reference as an enrolled 100 level student of Computer Science.',
+      clientApiKey,
+      clientProvider,
+      clientSmtpPass,
     });
-
-    const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${cleanCode}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— Divine Christopher Inyang (Course Representative)`;
-
-    const secrets = await getServerSecrets();
-    const isBrevo = (clientApiKey && clientApiKey.startsWith('xkeysib-')) || clientProvider === 'brevo';
-    const brevoKey = secrets.brevoApiKey || (isBrevo ? clientApiKey : null);
-    const resendKey = (!isBrevo ? clientApiKey : null) || process.env.RESEND_API_KEY;
-    const smtpPass = clientSmtpPass || process.env.SMTP_PASS;
-    const smtpUser = process.env.SMTP_USER || 'divineinyang636@gmail.com';
-    const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
-
-    let deliveryResult = null;
-    let usedProvider = 'serverless-dispatcher';
-    let providerError = null;
-
-    if (brevoKey) {
-      try {
-        const sender = process.env.EMAIL_FROM || 'divineinyang636@gmail.com';
-        deliveryResult = await sendWithBrevo(brevoKey, sender, to, subject, html, plainText);
-        usedProvider = 'brevo';
-      } catch (brevoErr) {
-        console.warn('[EmailFunction] Brevo error:', brevoErr.message);
-        providerError = brevoErr.message;
-      }
-    }
-
-    if (!deliveryResult && smtpPass) {
-      try {
-        deliveryResult = await sendWithSmtp({
-          host: smtpHost,
-          port: 465,
-          user: smtpUser,
-          pass: smtpPass,
-          to,
-          subject,
-          html,
-        });
-        usedProvider = 'gmail-smtp';
-        providerError = null;
-      } catch (smtpErr) {
-        console.warn('[EmailFunction] SMTP error:', smtpErr.message);
-        if (!providerError) providerError = smtpErr.message;
-      }
-    }
-
-    if (!deliveryResult && resendKey) {
-      try {
-        const fromEmail = process.env.EMAIL_FROM || 'UNICAL CS HUB <onboarding@resend.dev>';
-        deliveryResult = await sendWithResend(resendKey, fromEmail, to, subject, html, plainText);
-        usedProvider = 'resend';
-        providerError = null;
-      } catch (resendErr) {
-        console.warn('[EmailFunction] Resend error:', resendErr.message);
-        if (!providerError) providerError = resendErr.message;
-      }
-    }
 
     return {
       statusCode: 200,
       headers,
       body: JSON.stringify({
         success: true,
-        delivered: Boolean(deliveryResult?.ok),
+        delivered: delivery.delivered,
         otpStored,
-        provider: usedProvider,
+        provider: delivery.provider,
         recipient: to,
         timestamp: new Date().toISOString(),
-        error: deliveryResult?.ok ? undefined : (providerError || 'No email delivery provider configured or dispatch failed.'),
-        message: deliveryResult?.ok
+        error: delivery.error,
+        message: delivery.delivered
           ? 'Verification code dispatched to student inbox.'
           : 'Email dispatch was not completed. Check email provider configuration.',
       }),

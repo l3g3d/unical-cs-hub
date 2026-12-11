@@ -28,6 +28,9 @@ export interface HubResponse<T = any> {
   token?: string;
   error?: string;
   banned?: boolean;
+  email?: string;
+  cooldownSeconds?: number;
+  retryAfterSeconds?: number;
   sessionExpired?: boolean;
   authenticated?: boolean;
   role?: string;
@@ -390,6 +393,14 @@ export const ApiSync = {
 
   async updateComplaintStatusRemotely(id: string, status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED'): Promise<HubResponse> {
     return this.pushUpdate('UPDATE_COMPLAINT_STATUS', { id, status });
+  },
+
+  async requestMatricChangeOtpRemotely(newMatricNumber: string): Promise<HubResponse> {
+    return this.pushUpdate('REQUEST_MATRIC_CHANGE_OTP', { newMatricNumber });
+  },
+
+  async confirmMatricChangeRemotely(newMatricNumber: string, otp: string): Promise<HubResponse> {
+    return this.pushUpdate('CONFIRM_MATRIC_CHANGE', { newMatricNumber, otp });
   },
 
   async recordUserLogin(_email: string): Promise<boolean> {

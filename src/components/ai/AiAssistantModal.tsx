@@ -96,7 +96,7 @@ export const AiAssistantModal: React.FC<Props> = ({ isOpen, onClose }) => {
     {
       id: 'welcome',
       sender: 'assistant',
-      text: 'Hello Super Admin Divine. I am your UNICAL CS HUB Executive AI Agent powered by Gemini.\n\nI execute real database & storage operations: upload PDFs/images via the paperclip, inspect student dossiers & pending payments, track missing assignments, manage classes/venues, and update your Course Rep profile photo.',
+      text: 'Hello Super Admin LEGEND. I am your UNICAL CS HUB Executive AI Agent powered by Gemini.\n\nI execute real database & storage operations: upload PDFs/images via the paperclip, inspect student dossiers & pending payments, track missing assignments, manage classes/venues, and update your Course Rep profile photo.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);

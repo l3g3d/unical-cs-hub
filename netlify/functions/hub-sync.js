@@ -34,6 +34,9 @@ import {
   updateUserAccessRecord,
   updateUserBanRecord,
   updateOwnProfileRecord,
+  requestMatricChangeOtpRecord,
+  confirmMatricChangeRecord,
+  clearMatricChangeOtp,
   submitAssignmentWorkRecord,
   gradeSubmissionRecord,
   submitComplaintRecord,
@@ -42,6 +45,7 @@ import {
   setFullKey,
 } from './lib/hubDb.js';
 import { toNetlifyV2 } from './lib/v2Adapter.js';
+import { deliverOtpEmail } from './send-email.js';
 
 const NO_CACHE_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -203,6 +207,39 @@ async function handleEvent(event) {
 
     if (action === 'UPDATE_OWN_PROFILE') {
       const res = await updateOwnProfileRecord(data, callerUser);
+      return jsonResponse(res.success ? 200 : 400, res);
+    }
+
+    if (action === 'REQUEST_MATRIC_CHANGE_OTP') {
+      const prep = await requestMatricChangeOtpRecord(data, callerUser);
+      if (!prep.success) {
+        return jsonResponse(prep.retryAfterSeconds ? 429 : 400, prep);
+      }
+      const delivery = await deliverOtpEmail({
+        to: prep.email,
+        fullName: prep.fullName,
+        type: 'MATRIC_CHANGE_OTP',
+        code: prep.code,
+        newMatricNumber: prep.newMatricNumber,
+      });
+      if (!delivery.delivered) {
+        await clearMatricChangeOtp(prep.email);
+        return jsonResponse(502, {
+          success: false,
+          error: delivery.error || 'Could not send verification email. Please try again shortly.',
+        });
+      }
+      return jsonResponse(200, {
+        success: true,
+        email: prep.email,
+        newMatricNumber: prep.newMatricNumber,
+        cooldownSeconds: 60,
+        message: `A 6-digit verification code has been sent to ${prep.email}.`,
+      });
+    }
+
+    if (action === 'CONFIRM_MATRIC_CHANGE') {
+      const res = await confirmMatricChangeRecord(data, callerUser);
       return jsonResponse(res.success ? 200 : 400, res);
     }
 

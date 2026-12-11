@@ -15,6 +15,7 @@ import {
   Search,
   CheckCircle2,
   ShieldAlert,
+  ExternalLink,
 } from 'lucide-react';
 
 interface Props {
@@ -228,8 +229,19 @@ export const CourseNotesPage: React.FC<Props> = ({
                       className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 hover:text-royal-600 dark:hover:text-royal-300 text-slate-700 dark:text-slate-200 font-semibold text-xs transition ios-press"
                     >
                       <Eye className="w-4 h-4" />
-                      <span>Read</span>
+                      <span>View</span>
                     </button>
+                    {note.fileUrl && (
+                      <a
+                        href={ApiSync.getAuthorizedFileUrl(note.fileUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-royal-600 dark:hover:text-royal-300 font-semibold text-xs transition ios-press"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open in New Tab</span>
+                      </a>
+                    )}
                     <a
                       href={ApiSync.getAuthorizedFileUrl(note.fileUrl)}
                       download={note.fileName}
