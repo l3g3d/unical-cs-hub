@@ -8,7 +8,7 @@ import { PdfViewerModal } from '../components/common/PdfViewerModal';
 import { EmailService, EmailLogEntry } from '../lib/emailService';
 import { getGeminiApiKey, saveGeminiApiKey } from '../lib/gemini';
 import { ApiSync } from '../lib/apiSync';
-import { PageHeroBanner, IosModalSheet } from '../components/ui/IosPrimitives';
+import { PageHeroBanner, IosModalSheet, EmptyState } from '../components/ui/IosPrimitives';
 import {
   Shield,
   CreditCard,
@@ -913,7 +913,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       )}
 
       {/* Apple Settings Pill Navigation */}
-      <div className="ios-surface p-2 overflow-x-auto scrollbar-none flex gap-1.5">
+      <div className="ios-surface p-2 overflow-x-auto md:overflow-visible scrollbar-none flex md:flex-wrap gap-1.5">
         {ADMIN_TABS.map((t) => {
           const isSelected = activeAdminTab === t.id;
           return (
@@ -1978,9 +1978,13 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             </div>
 
             <div className="lg:col-span-2 space-y-3">
-              {assignments.length === 0 ? (
-                <div className="ios-surface p-10 text-center text-xs text-slate-400">No assignments posted yet.</div>
-              ) : (
+            {assignments.length === 0 ? (
+              <EmptyState
+                icon={<FileCheck2 className="w-6 h-6" />}
+                title="No assignments posted yet"
+                description="Create an assignment using the form on the left to publish coursework for 100L students."
+              />
+            ) : (
                 assignments.map((assign) => {
                   const assignSubs = submissions.filter((s) => s.assignmentId === assign.id);
                   const missingCount = Math.max(0, totalStudents - assignSubs.length);
@@ -2374,7 +2378,11 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       {activeAdminTab === 'complaints' && (
         <div className="space-y-4">
           {complaints.length === 0 ? (
-            <div className="ios-surface p-12 text-center text-xs text-slate-400">No support tickets filed yet.</div>
+            <EmptyState
+              icon={<HelpCircle className="w-6 h-6" />}
+              title="No support tickets filed yet"
+              description="Student helpdesk inquiries and payment issues will appear here for review."
+            />
           ) : (
             complaints.map((c) => (
               <div key={c.id} className="ios-surface p-4 sm:p-5 space-y-3 text-xs">

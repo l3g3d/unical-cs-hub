@@ -281,8 +281,9 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             </div>
 
             {displayClasses.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400">
-                No timetable classes scheduled yet.
+              <div className="py-6 text-center flex flex-col items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <Calendar className="w-6 h-6 text-slate-400" />
+                <span>No timetable classes scheduled yet.</span>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -344,7 +345,10 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             </div>
 
             {announcements.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">No recent notices.</p>
+              <div className="py-5 text-center flex flex-col items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <Megaphone className="w-6 h-6 text-slate-400" />
+                <span>No recent notices posted yet.</span>
+              </div>
             ) : (
               <div className="space-y-2.5">
                 {announcements.map((ann) => (
@@ -391,7 +395,10 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             </div>
 
             {pendingAssignments.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">No active assignments.</p>
+              <div className="py-5 text-center flex flex-col items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <FileCheck2 className="w-6 h-6 text-slate-400" />
+                <span>No active assignments right now.</span>
+              </div>
             ) : (
               <div className="space-y-2.5">
                 {pendingAssignments.map((a) => (

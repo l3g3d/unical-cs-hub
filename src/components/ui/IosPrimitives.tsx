@@ -221,15 +221,15 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
       aria-modal="true"
     >
       <div
-        className={`w-full ${maxWidth} bg-white dark:bg-navy-900 rounded-t-[28px] sm:rounded-[28px] border border-slate-200/80 dark:border-navy-800 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col`}
+        className={`w-full ${maxWidth} bg-white dark:bg-[#0F1D32] rounded-t-3xl sm:rounded-3xl border border-slate-200/80 dark:border-white/10 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col`}
       >
         {/* Mobile swipe pill indicator */}
-        <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-white dark:bg-navy-900">
+        <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-white dark:bg-[#0F1D32]">
           <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-navy-800 flex items-center justify-between gap-3 bg-white/95 dark:bg-navy-900/95">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#0F1D32]/95">
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
               <div className="w-9 h-9 rounded-2xl bg-royal-50 dark:bg-royal-950/70 text-royal-600 dark:text-royal-400 flex items-center justify-center flex-shrink-0">
@@ -271,3 +271,23 @@ export const IosModalSheet: React.FC<ModalSheetProps> = ({
     </div>
   );
 };
+
+interface EmptyStateProps {
+  icon: React.ReactNode;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+}
+
+export const EmptyState: React.FC<EmptyStateProps> = ({ icon, title, description, action }) => (
+  <div className="ios-surface p-8 sm:p-10 text-center flex flex-col items-center justify-center">
+    <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-[#162742] border border-slate-200/70 dark:border-white/10 text-slate-500 dark:text-slate-300 flex items-center justify-center mb-3">
+      {icon}
+    </div>
+    <h4 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h4>
+    {description && (
+      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm leading-relaxed">{description}</p>
+    )}
+    {action && <div className="mt-4">{action}</div>}
+  </div>
+);
