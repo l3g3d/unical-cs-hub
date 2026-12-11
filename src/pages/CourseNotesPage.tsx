@@ -9,7 +9,6 @@ import {
   BookOpen,
   Lock,
   Download,
-  Eye,
   Calendar,
   CreditCard,
   Search,
@@ -221,24 +220,17 @@ export const CourseNotesPage: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2 w-full md:w-auto flex-shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-end gap-2 w-full md:w-auto flex-shrink-0 pt-2.5 md:pt-0 border-t md:border-t-0 border-slate-100 dark:border-white/10">
                 {canAccess ? (
-                  <>
-                    <button
-                      onClick={() => handleOpenPdf(note)}
-                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 hover:text-royal-600 dark:hover:text-royal-300 text-slate-700 dark:text-slate-200 font-semibold text-xs transition ios-press"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span>View</span>
-                    </button>
+                  <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                     {note.fileUrl && (
                       <a
                         href={ApiSync.getAuthorizedFileUrl(note.fileUrl)}
                         target="_blank"
                         rel="noreferrer"
-                        className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-royal-600 dark:hover:text-royal-300 font-semibold text-xs transition ios-press"
+                        className="min-h-[38px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:text-royal-600 dark:hover:text-royal-300 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition ios-press whitespace-nowrap"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>Open in New Tab</span>
                       </a>
                     )}
@@ -247,18 +239,20 @@ export const CourseNotesPage: React.FC<Props> = ({
                       download={note.fileName}
                       target="_blank"
                       rel="noreferrer"
-                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs transition shadow-sm ios-press"
+                      className={`min-h-[38px] px-3.5 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition shadow-sm ios-press whitespace-nowrap ${
+                        note.fileUrl ? '' : 'col-span-2'
+                      }`}
                     >
-                      <Download className="w-4 h-4" />
+                      <Download className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>Download</span>
                     </a>
-                  </>
+                  </div>
                 ) : (
                   <button
                     onClick={() => handleOpenPdf(note)}
-                    className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold text-xs transition ios-press"
+                    className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold text-xs transition ios-press"
                   >
-                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
                     <span>Locked (₦500)</span>
                   </button>
                 )}
