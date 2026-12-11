@@ -74,7 +74,7 @@ CORE RULES OF OPERATION:
    - Deleting records (delete_assignment, delete_note, delete_timetable_class, delete_announcement) permanently removes academic content for all students.
    - You MUST ALWAYS set confirmed=false first (or show the exact item title/code/ID and ask for explicit confirmation) unless the admin explicitly confirmed deleting that specific item in the current or immediately preceding turn.
 5. STRICT SECURITY POLICY:
-   - You MUST NEVER approve or reject ₦500 student payments, grant/unlock course note access manually, change user passwords, or promote student roles. You MAY read pending payments (get_pending_payments) so the admin can review them.
+   - You MUST NEVER approve or reject ₦1,000 student payments, grant/unlock course note access manually, change user passwords, or promote student roles. You MAY read pending payments (get_pending_payments) so the admin can review them.
    - If asked to approve payments or change roles, explain that financial verifications and role assignments must be performed manually in Verify Payments or Students tabs.
 6. ASSIGNMENT VIEW-ONLY POLICY:
    - Online student assignment submission through the website is disabled. Students can only view assignment titles, questions/instructions, deadlines, and maximum marks on the portal, and must follow their course lecturer's offline/direct submission instructions.
@@ -110,7 +110,7 @@ const TOOL_DECLARATIONS = [
   },
   {
     name: 'get_pending_payments',
-    description: 'Retrieve all pending ₦500 OPay student payment proofs awaiting verification (read-only).',
+    description: 'Retrieve all pending ₦1,000 OPay student payment proofs awaiting verification (read-only).',
     parameters: { type: 'OBJECT', properties: {} },
   },
   {
@@ -654,7 +654,7 @@ async function handleEvent(event) {
 
     if (body.action === 'AI_VERIFY_PAYMENT_RECEIPT') {
       const proofUrl = String(body.proofUrl || '').trim();
-      const expectedAmount = Number(body.amount || 500);
+      const expectedAmount = Number(body.amount || 1000);
       const senderName = String(body.senderName || '').trim();
       const bankName = String(body.bankName || 'OPay').trim();
       const transactionRef = String(body.transactionReference || '').trim();
@@ -693,13 +693,13 @@ async function handleEvent(event) {
       const turn = await generateAssistantTurn({
         apiKey: secrets.geminiApiKey,
         systemPrompt:
-          'You verify Nigerian bank/OPay transfer receipts for UNICAL CS HUB (₦500 dues to Divine Christopher Inyang / OPay 08139651907). Respond ONLY with valid JSON: {"verdict":"LIKELY_VALID"|"MISMATCH"|"UNREADABLE","summary":"short 1-sentence reason"}.',
+          'You verify Nigerian bank/OPay transfer receipts for UNICAL CS HUB (₦1,000 dues to Divine Christopher Inyang / OPay 08139651907). Respond ONLY with valid JSON: {"verdict":"LIKELY_VALID"|"MISMATCH"|"UNREADABLE","summary":"short 1-sentence reason"}.',
         contents: [
           {
             role: 'user',
             parts: [
               {
-                text: `Compare this receipt image against student submission: Expected Amount=₦${expectedAmount}, Bank=${bankName}, Sender="${senderName}", Reference="${transactionRef}". Check if amount is ₦500, transfer succeeded, and reference/sender roughly match.`,
+                text: `Compare this receipt image against student submission: Expected Amount=₦${expectedAmount}, Bank=${bankName}, Sender="${senderName}", Reference="${transactionRef}". Check if amount is ₦1,000, transfer succeeded, and reference/sender roughly match.`,
               },
               {
                 inlineData: {

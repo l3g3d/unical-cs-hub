@@ -4,7 +4,6 @@ import { useData } from '../context/DataContext';
 import { PageHeroBanner } from '../components/ui/IosPrimitives';
 import {
   MapPin,
-  AlertTriangle,
   Edit3,
   Building2,
   Clock,
@@ -62,8 +61,8 @@ export const VenuesPage: React.FC = () => {
             <span>Departmental Lecture Locations</span>
           </>
         }
-        title="Lecture Venues & Relocation Notices"
-        subtitle="Know where each lecture holds across UNICAL campus with live relocation highlights."
+        title="Departmental Lecture Venues"
+        subtitle="Assigned lecture halls and laboratories for all 100 Level courses."
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -73,21 +72,10 @@ export const VenuesPage: React.FC = () => {
           return (
             <div
               key={venue.id}
-              className={`ios-surface p-4 sm:p-6 transition relative overflow-hidden flex flex-col justify-between ${
-                venue.isChanged
-                  ? 'border-amber-300/90 dark:border-amber-600/60 ring-2 ring-amber-200/40 dark:ring-amber-900/30'
-                  : ''
-              }`}
+              className="ios-surface p-4 sm:p-6 transition relative overflow-hidden flex flex-col justify-between"
             >
-              {venue.isChanged && (
-                <div className="bg-amber-400 text-navy-950 font-bold text-[10px] uppercase tracking-wider px-3.5 py-1 absolute top-0 right-0 rounded-bl-2xl flex items-center gap-1 shadow-xs">
-                  <AlertTriangle className="w-3 h-3" />
-                  <span>Relocated</span>
-                </div>
-              )}
-
               <div>
-                <div className="flex items-center gap-2 mb-2.5 pr-20">
+                <div className="flex items-center gap-2 mb-2.5">
                   <span className="font-bold text-[11px] bg-royal-100 dark:bg-royal-950/70 text-royal-800 dark:text-royal-300 px-2.5 py-0.5 rounded-lg">
                     {venue.courseCode}
                   </span>
@@ -151,13 +139,6 @@ export const VenuesPage: React.FC = () => {
                       <MapPin className="w-4 h-4 text-royal-600 dark:text-royal-400 flex-shrink-0" />
                       <span>{venue.venueName}</span>
                     </div>
-
-                    {venue.changeNotice && (
-                      <div className="mt-3 p-3 bg-amber-50/90 dark:bg-amber-950/40 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                        <span>{venue.changeNotice}</span>
-                      </div>
-                    )}
                   </div>
                 )}
 

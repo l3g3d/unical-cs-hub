@@ -216,13 +216,13 @@ export const LandingPage: React.FC<Props> = ({ onGetStarted, onLogin }) => {
           <CourseRepCard rep={courseRep} />
         </div>
 
-        {/* ₦500 Access Fee Notice */}
+        {/* ₦1,000 Access Fee Notice */}
         <div className="ios-surface rounded-2xl p-5 sm:p-8 text-center max-w-2xl mx-auto mb-6">
           <div className="w-11 h-11 rounded-xl bg-royal-600 text-white flex items-center justify-center mx-auto mb-3 shadow-sm">
             <CreditCard className="w-5 h-5" />
           </div>
           <h4 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white mb-1">One-Time Departmental Access Fee</h4>
-          <div className="text-2xl sm:text-3xl font-black text-royal-600 dark:text-royal-400 mb-2">₦500</div>
+          <div className="text-2xl sm:text-3xl font-black text-royal-600 dark:text-royal-400 mb-2">₦1,000</div>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-4 max-w-md mx-auto leading-relaxed">
             OPay transfer (Divine Christopher Inyang). Unlocks permanent access to all 7 course notes upon admin verification.
           </p>

@@ -449,7 +449,7 @@ export const PdfViewerModal: React.FC<Props> = ({
               </div>
               <h4 className="text-xl font-bold text-slate-900 dark:text-white mb-2">Lecture Notes Locked</h4>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-                Complete access to all 7 course lecture notes, past questions, and lab manuals requires an approved one-time ₦500 departmental dues payment.
+                Complete access to all 7 course lecture notes, past questions, and lab manuals requires an approved one-time ₦1,000 departmental dues payment.
               </p>
               <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-white/10 w-full mb-6 text-left shadow-sm">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 font-semibold">
@@ -467,7 +467,7 @@ export const PdfViewerModal: React.FC<Props> = ({
                     }}
                     className="flex-1 min-h-[44px] bg-royal-600 hover:bg-royal-500 text-white font-semibold py-2.5 px-4 rounded-2xl text-sm transition shadow-sm ios-press"
                   >
-                    Pay / Submit Reference (₦500)
+                    Pay / Submit Reference (₦1,000)
                   </button>
                 )}
                 <button

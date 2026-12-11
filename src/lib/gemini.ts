@@ -51,7 +51,7 @@ COMMON VENUES IN UNICAL:
 - Computing Lecture Hall
 
 STRICT SECURITY RESTRICTIONS (DO NOT VIOLATE):
-- You MUST NEVER approve or reject student ₦500 payments.
+- You MUST NEVER approve or reject student ₦1,000 payments.
 - You MUST NEVER unlock or grant access to course notes.
 - You MUST NEVER change student roles, passwords, or create administrator accounts.
 - If asked, state: "Security Policy: Payment verifications and role assignments cannot be performed by AI and must be processed manually in the Payment Hub."
@@ -150,7 +150,7 @@ function fallbackRuleExtractor(input: string): { message: string; action: AiProp
   // Check prohibited security queries
   if (lower.includes('payment') && (lower.includes('approve') || lower.includes('verify') || lower.includes('reject') || lower.includes('unlock notes'))) {
     return {
-      message: '🔒 Security Policy: As an AI assistant, I am not permitted to approve or reject student payments or bypass ₦500 departmental dues. Please navigate to the "Verify Payments" tab in your admin dashboard to manually verify the OPay transaction reference.',
+      message: '🔒 Security Policy: As an AI assistant, I am not permitted to approve or reject student payments or bypass ₦1,000 departmental dues. Please navigate to the "Verify Payments" tab in your admin dashboard to manually verify the OPay transaction reference.',
       action: null
     };
   }

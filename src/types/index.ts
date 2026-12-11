@@ -113,7 +113,7 @@ export interface PaymentRecord {
   studentEmail?: string;
   studentName: string;
   matricNumber: string;
-  amount: number; // 500
+  amount: number; // 1000
   senderName: string;
   bankName: string;
   transactionReference: string;

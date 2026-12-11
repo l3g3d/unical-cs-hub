@@ -452,7 +452,7 @@ export const INITIAL_ANNOUNCEMENTS = [
   {
     id: 'ann-1',
     title: 'Welcome to Department of Computer Science (100 Level)',
-    content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦500 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
+    content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦1,000 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
     priority: 'URGENT',
     targetLevel: '100',
     authorName: 'LEGEND (Course Rep)',
@@ -2283,7 +2283,7 @@ export async function submitPaymentRecord(input, callerUser) {
     studentEmail: callerUser.email,
     studentName: callerUser.fullName,
     matricNumber: callerUser.matricNumber,
-    amount: 500,
+    amount: 1000,
     senderName: String(input.senderName || callerUser.fullName).trim(),
     bankName: String(input.bankName || 'OPay').trim(),
     transactionReference: txRef,

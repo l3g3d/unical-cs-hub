@@ -350,7 +350,7 @@ const INITIAL_ANNOUNCEMENTS: Announcement[] = [
   {
     id: 'ann-1',
     title: 'Welcome to Department of Computer Science (100 Level)',
-    content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦500 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
+    content: 'All fresh 100 level students are warmly welcomed to the 2026/2027 Academic Session. Please ensure you make your ₦1,000 departmental access payment via OPay and submit your transaction reference to unlock all course lecture notes and materials.',
     priority: 'URGENT',
     targetLevel: '100',
     authorName: 'LEGEND (Course Rep)',
@@ -917,7 +917,7 @@ export class MockStore {
     return { success: true, record: res.record };
   }
 
-  // Payments (₦500 OPay Transfer)
+  // Payments (₦1,000 OPay Transfer)
   static async submitPayment(record: Omit<PaymentRecord, 'id' | 'status' | 'createdAt'>): Promise<MutationResult<PaymentRecord>> {
     const res = await ApiSync.submitPaymentRemotely(record);
     if (!res.success || !res.record) {

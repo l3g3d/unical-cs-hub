@@ -84,7 +84,7 @@ export const CourseNotesPage: React.FC<Props> = ({
               className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-navy-950 font-bold text-xs transition shadow-sm ios-press"
             >
               <Lock className="w-3.5 h-3.5" />
-              <span>Unlock for ₦500</span>
+              <span>Unlock for ₦1,000</span>
             </button>
           )
         }
@@ -162,7 +162,7 @@ export const CourseNotesPage: React.FC<Props> = ({
             <div>
               <h3 className="font-bold text-sm sm:text-base">Notes Download & Reading Protected</h3>
               <p className="text-xs opacity-90 mt-1 max-w-xl leading-relaxed">
-                Lecture notes unlock once your ₦500 departmental dues payment is verified by the Course Rep. Transfer ₦500 to OPay (Divine Christopher Inyang: 08139651907) and submit your receipt.
+                Lecture notes unlock once your ₦1,000 departmental dues payment is verified by the Course Rep. Transfer ₦1,000 to OPay (Divine Christopher Inyang: 08139651907) and submit your receipt.
               </p>
             </div>
           </div>
@@ -171,7 +171,7 @@ export const CourseNotesPage: React.FC<Props> = ({
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition whitespace-nowrap flex items-center justify-center gap-1.5 ios-press"
           >
             <CreditCard className="w-4 h-4" />
-            <span>Submit Payment (₦500)</span>
+            <span>Submit Payment (₦1,000)</span>
           </button>
         </div>
       )}
@@ -253,7 +253,7 @@ export const CourseNotesPage: React.FC<Props> = ({
                     className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold text-xs transition ios-press"
                   >
                     <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                    <span>Locked (₦500)</span>
+                    <span>Locked (₦1,000)</span>
                   </button>
                 )}
               </div>

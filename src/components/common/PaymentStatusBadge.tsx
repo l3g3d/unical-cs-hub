@@ -41,7 +41,7 @@ export const PaymentStatusBadge: React.FC<Props> = ({ status, size = 'md' }) => 
       return (
         <span className={`inline-flex items-center rounded-full bg-slate-200/80 dark:bg-navy-800 text-slate-700 dark:text-slate-300 border border-slate-300/70 dark:border-navy-700 ${sizeClasses}`}>
           <AlertCircle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 flex-shrink-0" />
-          <span>₦500 Unpaid</span>
+          <span>₦1,000 Unpaid</span>
         </span>
       );
   }

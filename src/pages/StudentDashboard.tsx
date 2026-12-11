@@ -128,7 +128,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-royal-600 hover:bg-royal-500 text-white text-xs font-bold transition shadow-sm ios-press"
               >
                 <CreditCard className="w-3.5 h-3.5" />
-                <span>Unlock ₦500</span>
+                <span>Unlock ₦1,000</span>
               </button>
             )}
           </div>
@@ -147,7 +147,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
               <p className="text-xs opacity-90 leading-relaxed mt-0.5">
                 {user?.paymentStatus === 'PENDING'
                   ? 'OPay transfer pending admin verification. Notes unlock immediately once approved.'
-                  : 'Complete your one-time ₦500 transfer to unlock all 7 course materials.'}
+                  : 'Complete your one-time ₦1,000 transfer to unlock all 7 course materials.'}
               </p>
             </div>
           </div>
@@ -155,7 +155,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             onClick={() => onNavigate('payment')}
             className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs rounded-xl transition shadow-sm flex-shrink-0 ios-press"
           >
-            {user?.paymentStatus === 'PENDING' ? 'Check Status' : 'Pay ₦500 Now'}
+            {user?.paymentStatus === 'PENDING' ? 'Check Status' : 'Pay ₦1,000 Now'}
           </button>
         </div>
       )}
@@ -235,7 +235,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
                           {course.code}
                         </span>
                         {!isApproved && (
-                          <span title="Locked until ₦500 approved">
+                          <span title="Locked until ₦1,000 approved">
                             <Lock className="w-3.5 h-3.5 text-amber-500" />
                           </span>
                         )}

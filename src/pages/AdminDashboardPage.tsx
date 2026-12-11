@@ -507,7 +507,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     setReceiptAiMap((prev) => ({ ...prev, [payment.id]: { loading: true } }));
     const res = await ApiSync.runAdminAiAction('AI_VERIFY_PAYMENT_RECEIPT', {
       proofUrl: proof,
-      amount: payment.amount || 500,
+      amount: payment.amount || 1000,
       senderName: payment.senderName,
       bankName: payment.bankName,
       transactionReference: payment.transactionReference,
@@ -1184,7 +1184,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           <div className="ios-surface p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                ₦500 OPay Transfer Verification
+                ₦1,000 OPay Transfer Verification
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Inspect submitted receipts and approve/reject student course access.
@@ -2909,7 +2909,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               />
             </div>
             <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-              <span>Verify ₦500 amount and OPay reference match credit alert.</span>
+              <span>Verify ₦1,000 amount and OPay reference match credit alert.</span>
               <button
                 onClick={() => setViewingReceiptUrl(null)}
                 className="min-h-[40px] px-4 bg-navy-900 text-white font-semibold rounded-2xl ios-press"

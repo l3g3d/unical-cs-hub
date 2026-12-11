@@ -39,7 +39,7 @@ export const MobileBottomNav: React.FC<Props> = ({ activeTab, setActiveTab, onOp
   const moreItems = [
     { id: 'gpa', label: 'GPA Calculator', desc: 'Project your 100L semester GPA', icon: Calculator },
     { id: 'venues', label: 'Lecture Venues', desc: 'Halls, labs & relocation notices', icon: MapPin },
-    { id: 'payment', label: '₦500 Dues & Access', desc: 'Submit or check OPay verification', icon: CreditCard },
+    { id: 'payment', label: '₦1,000 Dues & Access', desc: 'Submit or check OPay verification', icon: CreditCard },
     { id: 'complaints', label: 'Helpdesk & Tickets', desc: 'Report issues or ask the Course Rep', icon: HelpCircle },
     { id: 'profile', label: 'Settings & Profile', desc: 'Matric number, avatar & theme', icon: User },
   ];

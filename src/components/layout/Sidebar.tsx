@@ -37,7 +37,7 @@ export const Sidebar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi }) 
     { id: 'venues', label: 'Lecture Venues', icon: MapPin },
     { id: 'assignments', label: 'Assignments', icon: FileCheck2 },
     { id: 'gpa', label: 'GPA Calculator', icon: Calculator },
-    { id: 'payment', label: '₦500 Dues', icon: CreditCard },
+    { id: 'payment', label: '₦1,000 Dues', icon: CreditCard },
     { id: 'complaints', label: 'Helpdesk', icon: HelpCircle },
     { id: 'profile', label: 'Settings & Profile', icon: User },
   ];

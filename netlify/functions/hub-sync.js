@@ -119,7 +119,7 @@ async function handleEvent(event) {
             if (!canAccessFiles && !isOwnUpload) {
               return jsonResponse(403, {
                 success: false,
-                error: 'Access denied: Complete and verify your ₦500 departmental dues to access lecture notes.',
+                error: 'Access denied: Complete and verify your ₦1,000 departmental dues to access lecture notes.',
               });
             }
           }

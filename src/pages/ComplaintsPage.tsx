@@ -114,7 +114,7 @@ export const ComplaintsPage: React.FC = () => {
           </>
         }
         title="Helpdesk & Student Support"
-        subtitle="Have an issue with ₦500 payment verification, missing notes, or timetable clashes? Message the Course Rep directly."
+        subtitle="Have an issue with ₦1,000 payment verification, missing notes, or timetable clashes? Message the Course Rep directly."
       />
 
       {actionError && (
@@ -168,7 +168,7 @@ export const ComplaintsPage: React.FC = () => {
                   type="text"
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="e.g. Paid ₦500 via OPay but notes still locked"
+                  placeholder="e.g. Paid ₦1,000 via OPay but notes still locked"
                   required
                   className="w-full min-h-[44px] bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500"
                 />

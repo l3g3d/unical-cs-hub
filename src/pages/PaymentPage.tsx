@@ -101,7 +101,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
         studentEmail: user.email,
         studentName: user.fullName,
         matricNumber: user.matricNumber,
-        amount: 500,
+        amount: 1000,
         senderName: senderName.trim(),
         bankName: bankName.trim(),
         transactionReference: transactionRef.trim(),
@@ -136,7 +136,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
             <span>One-Time Access Fee</span>
           </>
         }
-        title="₦500 Departmental Access Dues"
+        title="₦1,000 Departmental Access Dues"
         subtitle="Direct OPay transfer to the 100L Course Representative for permanent lecture notes access."
         rightSlot={<PaymentStatusBadge status={currentStatus} size="lg" />}
       />
@@ -170,7 +170,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
           <div>
             <h3 className="font-bold text-base">Payment Verification in Progress</h3>
             <p className="text-xs opacity-90 mt-1 leading-relaxed">
-              Your ₦500 submission (Ref: <strong className="font-mono">{latestPayment?.transactionReference}</strong>) is awaiting admin confirmation. Notes unlock immediately once verified.
+              Your ₦1,000 submission (Ref: <strong className="font-mono">{latestPayment?.transactionReference}</strong>) is awaiting admin confirmation. Notes unlock immediately once verified.
             </p>
           </div>
         </div>
@@ -194,7 +194,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
           Official Bank Transfer Details
         </h2>
         <h3 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white mb-5 sm:mb-6">
-          Transfer Exactly ₦500 to the Representative
+          Transfer Exactly ₦1,000 to the Representative
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
@@ -243,7 +243,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
 
         <div className="bg-royal-50/70 dark:bg-royal-950/40 rounded-2xl p-4 border border-royal-100 dark:border-royal-800/50 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
           <div className="font-bold text-royal-950 dark:text-royal-200 mb-1">Payment Instructions</div>
-          <p>1. Transfer <strong>₦500</strong> to <strong>08139651907 (OPay — Divine Christopher Inyang)</strong>.</p>
+          <p>1. Transfer <strong>₦1,000</strong> to <strong>08139651907 (OPay — Divine Christopher Inyang)</strong>.</p>
           <p>2. Copy the <strong>Transaction Reference / Session ID</strong> from your receipt.</p>
           <p>3. Attach your receipt screenshot and submit the form below.</p>
         </div>
@@ -388,7 +388,7 @@ export const PaymentPage: React.FC<Props> = ({ onNavigateToNotes }) => {
                 className="w-full min-h-[48px] bg-royal-600 hover:bg-royal-500 text-white font-semibold py-3 px-4 rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 ios-press"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-                <span>{isSubmitting ? 'Uploading Payment Proof…' : 'Submit ₦500 Payment for Verification'}</span>
+                <span>{isSubmitting ? 'Uploading Payment Proof…' : 'Submit ₦1,000 Payment for Verification'}</span>
               </button>
             </div>
           </form>
