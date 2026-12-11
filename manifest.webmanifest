@@ -1,0 +1,16 @@
+{
+  "name": "UNICAL CS HUB",
+  "short_name": "CS HUB",
+  "description": "Official 100 Level Academic Portal — Department of Computer Science, University of Calabar",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A192F",
+  "theme_color": "#0B192C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
