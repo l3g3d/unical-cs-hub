@@ -403,6 +403,26 @@ export const ApiSync = {
     return this.pushUpdate('CONFIRM_MATRIC_CHANGE', { newMatricNumber, otp });
   },
 
+  async runAdminAiAction<T = any>(action: string, payload: Record<string, any>): Promise<HubResponse<T> & Record<string, any>> {
+    try {
+      const token = this.getAuthToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(resolveFunctionEndpoint('ai-assistant'), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { success: false, error: json?.error || `AI request failed (${res.status}).` };
+      }
+      return json;
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error calling AI assistant.' };
+    }
+  },
+
   async recordUserLogin(_email: string): Promise<boolean> {
     return true;
   },

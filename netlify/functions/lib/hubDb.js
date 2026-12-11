@@ -1095,6 +1095,15 @@ export async function checkEmailOrMatricExists({ email, matricNumber }) {
 // ============================================================
 // ROLE-SCOPED READS (PROTECTED STUDENT DATA + GLOBAL DEPT DATA)
 // ============================================================
+function normalizeAdminDisplayName(name, fallback = 'LEGEND') {
+  const raw = String(name || '').trim();
+  if (!raw) return fallback;
+  if (/^divine christopher inyang\s*\(course rep\)$/i.test(raw)) return 'LEGEND (Course Rep)';
+  if (/^divine christopher inyang$/i.test(raw)) return 'LEGEND';
+  if (/^course rep divine$/i.test(raw)) return 'Course Rep LEGEND';
+  return raw;
+}
+
 export async function getScopedHubState(callerUser, sinceVersion = 0) {
   const store = await ensureInitialized();
   const meta = await readKey(store, 'meta', { initialized: true, version: 1, updatedAt: new Date().toISOString() });
@@ -1152,15 +1161,6 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
         fileUrl: '',
         locked: true,
       }));
-
-function normalizeAdminDisplayName(name, fallback = 'LEGEND') {
-  const raw = String(name || '').trim();
-  if (!raw) return fallback;
-  if (/^divine christopher inyang\s*\(course rep\)$/i.test(raw)) return 'LEGEND (Course Rep)';
-  if (/^divine christopher inyang$/i.test(raw)) return 'LEGEND';
-  if (/^course rep divine$/i.test(raw)) return 'Course Rep LEGEND';
-  return raw;
-}
 
   const [users, payments, submissions, complaints, auditLogs, readAnnouncementsMap] = await Promise.all([
     readKey(store, 'users', [INITIAL_ADMIN_USER]),

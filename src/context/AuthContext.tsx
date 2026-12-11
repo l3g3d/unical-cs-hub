@@ -373,9 +373,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         : existingMeta?.fullName || trimmedName || 'Student';
     const finalMatricNumber = trimmedMatric || existingMeta?.matricNumber || '';
 
-    const array = new Uint32Array(1);
-    window.crypto.getRandomValues(array);
-    const code = (100000 + (array[0] % 900000)).toString();
     const expiresAt = Date.now() + 10 * 60 * 1000;
 
     const dispatchResult = await EmailService.dispatchOtpEmail({
@@ -383,7 +380,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       fullName: finalFullName,
       matricNumber: finalMatricNumber,
       type: 'REGISTRATION_OTP',
-      code,
     });
 
     if (!dispatchResult.delivered) {
@@ -480,16 +476,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'No account is registered with this email address.' };
     }
 
-    const array = new Uint32Array(1);
-    window.crypto.getRandomValues(array);
-    const code = (100000 + (array[0] % 900000)).toString();
     const expiresAt = Date.now() + 10 * 60 * 1000;
 
     const dispatchResult = await EmailService.dispatchOtpEmail({
       to: normalizedEmail,
       fullName: localMatch?.fullName || 'Student',
       type: 'PASSWORD_RESET_OTP',
-      code,
     });
 
     if (!dispatchResult.delivered) {

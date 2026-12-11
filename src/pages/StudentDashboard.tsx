@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { Announcement } from '../types';
+import { Announcement, TimetableEntry } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
 import { PageHeroBanner, IosModalSheet } from '../components/ui/IosPrimitives';
@@ -17,6 +17,7 @@ import {
   Lock,
   Sparkles,
   ChevronRight,
+  Calculator,
 } from 'lucide-react';
 
 interface Props {
@@ -28,6 +29,64 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
   const { user } = useAuth();
   const { courses, courseRep, timetable, assignments, announcements, notes } = useData();
   const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  const nextClassInfo = useMemo(() => {
+    if (!timetable.length) return null;
+    const dayIndexMap: Record<string, number> = {
+      Sunday: 0,
+      Monday: 1,
+      Tuesday: 2,
+      Wednesday: 3,
+      Thursday: 4,
+      Friday: 5,
+      Saturday: 6,
+    };
+    const now = new Date(nowTick);
+    const curDay = now.getDay();
+    const curMins = now.getHours() * 60 + now.getMinutes();
+
+    const parseTimeMins = (hhmm: string) => {
+      const [h, m] = String(hhmm || '00:00').split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    };
+
+    let best: { entry: TimetableEntry; diffMinutes: number; inProgress: boolean } | null = null;
+    for (const entry of timetable) {
+      const targetDay = dayIndexMap[entry.dayOfWeek];
+      if (targetDay === undefined) continue;
+      const startMins = parseTimeMins(entry.startTime);
+      const endMins = parseTimeMins(entry.endTime);
+
+      if (targetDay === curDay && curMins >= startMins && curMins < endMins) {
+        return { entry, diffMinutes: 0, inProgress: true };
+      }
+
+      let dayDelta = (targetDay - curDay + 7) % 7;
+      let diff = dayDelta * 1440 + (startMins - curMins);
+      if (diff <= 0) diff += 7 * 1440;
+
+      if (!best || diff < best.diffMinutes) {
+        best = { entry, diffMinutes: diff, inProgress: false };
+      }
+    }
+    return best;
+  }, [timetable, nowTick]);
+
+  const formatCountdown = (mins: number) => {
+    if (mins < 60) return `Starts in ${mins}m`;
+    const hours = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (hours < 24) return `Starts in ${hours}h ${rem}m`;
+    const days = Math.floor(hours / 24);
+    const remH = hours % 24;
+    return `In ${days}d ${remH}h`;
+  };
 
   const isApproved = user?.role === 'admin' || user?.paymentStatus === 'APPROVED';
 
@@ -97,6 +156,41 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs rounded-xl transition shadow-sm flex-shrink-0 ios-press"
           >
             {user?.paymentStatus === 'PENDING' ? 'Check Status' : 'Pay ₦500 Now'}
+          </button>
+        </div>
+      )}
+
+      {/* Next Class Live Countdown + Quick GPA Link */}
+      {nextClassInfo && (
+        <div className="ios-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-royal-600">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-royal-50 dark:bg-royal-950/70 text-royal-600 dark:text-royal-400 flex items-center justify-center flex-shrink-0">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-royal-100 dark:bg-royal-950 text-royal-700 dark:text-royal-300">
+                  {nextClassInfo.inProgress ? 'In Progress Now' : formatCountdown(nextClassInfo.diffMinutes)}
+                </span>
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  {nextClassInfo.entry.courseCode} — {nextClassInfo.entry.courseTitle}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span>{nextClassInfo.entry.dayOfWeek} {nextClassInfo.entry.startTime}–{nextClassInfo.entry.endTime}</span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3 text-royal-500" />{nextClassInfo.entry.venue}</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('gpa')}
+            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition ios-press flex-shrink-0"
+          >
+            <Calculator className="w-3.5 h-3.5 text-royal-600 dark:text-royal-400" />
+            <span>GPA Calculator</span>
           </button>
         </div>
       )}

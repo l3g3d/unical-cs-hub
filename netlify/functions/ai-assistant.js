@@ -8,6 +8,7 @@ import {
   getServerSecrets,
   updateServerSecrets,
   saveUploadedFile,
+  getUploadedFile,
   getPlatformStats,
   listDomainRecords,
   getStudentDetailedDossier,
@@ -76,7 +77,9 @@ CORE RULES OF OPERATION:
    - You MUST NEVER approve or reject ₦500 student payments, grant/unlock course note access manually, change user passwords, or promote student roles. You MAY read pending payments (get_pending_payments) so the admin can review them.
    - If asked to approve payments or change roles, explain that financial verifications and role assignments must be performed manually in Verify Payments or Students tabs.
 6. ASSIGNMENT VIEW-ONLY POLICY:
-   - Online student assignment submission through the website is disabled. Students can only view assignment titles, questions/instructions, deadlines, and maximum marks on the portal, and must follow their course lecturer's offline/direct submission instructions.`;
+   - Online student assignment submission through the website is disabled. Students can only view assignment titles, questions/instructions, deadlines, and maximum marks on the portal, and must follow their course lecturer's offline/direct submission instructions.
+7. MULTI-STEP CHAINED ADMIN AUTOMATION:
+   - When the admin asks for multiple related updates in one prompt (for example: "Move COS101 Monday 8am to New SLT and notify students" or "Upload this PDF to MTH101 Lecture 3 with a summary and announce it"), chain the required tool calls sequentially in the same session and report each completed step clearly.`;
 
 const TOOL_DECLARATIONS = [
   {
@@ -590,6 +593,138 @@ async function handleEvent(event) {
       });
       const text = probe.parts.map((p) => p.text || '').join(' ').trim();
       return respond(200, { success: true, model: probe.modelUsed, reply: text || 'ONLINE' });
+    }
+
+    if (body.action === 'AI_GENERATE_NOTE_DESCRIPTION') {
+      const courseCode = String(body.courseCode || '').trim();
+      const lectureNumber = Number(body.lectureNumber) || 1;
+      const topic = String(body.topic || '').trim();
+      if (!topic) {
+        return respond(400, { success: false, error: 'Topic is required to generate a description.' });
+      }
+      const secrets = await getServerSecrets();
+      const turn = await generateAssistantTurn({
+        apiKey: secrets.geminiApiKey,
+        systemPrompt:
+          'You write concise, clear 1-2 sentence academic course note descriptions for 100 Level UNICAL Computer Science students. Output plain text only.',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Write a crisp 2-sentence description for ${courseCode || 'a 100L course'} Lecture ${lectureNumber} titled "${topic}".`,
+              },
+            ],
+          },
+        ],
+        toolDeclarations: [],
+      });
+      const description = turn.parts.map((p) => p.text || '').join(' ').trim();
+      return respond(200, { success: true, description });
+    }
+
+    if (body.action === 'AI_DRAFT_COMPLAINT_REPLY') {
+      const subject = String(body.subject || '').trim();
+      const category = String(body.category || '').trim();
+      const message = String(body.message || '').trim();
+      const studentName = String(body.studentName || 'Student').trim();
+      if (!message) {
+        return respond(400, { success: false, error: 'Ticket message is required.' });
+      }
+      const secrets = await getServerSecrets();
+      const turn = await generateAssistantTurn({
+        apiKey: secrets.geminiApiKey,
+        systemPrompt:
+          'You are LEGEND, the 100 Level Computer Science Course Representative at UNICAL. Draft a polite, helpful, concise 2-3 sentence reply to a student support ticket. Plain text only, no placeholders.',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Student: ${studentName}\nCategory: ${category}\nSubject: ${subject}\nMessage: ${message}\n\nDraft an official reply.`,
+              },
+            ],
+          },
+        ],
+        toolDeclarations: [],
+      });
+      const draft = turn.parts.map((p) => p.text || '').join(' ').trim();
+      return respond(200, { success: true, draft });
+    }
+
+    if (body.action === 'AI_VERIFY_PAYMENT_RECEIPT') {
+      const proofUrl = String(body.proofUrl || '').trim();
+      const expectedAmount = Number(body.amount || 500);
+      const senderName = String(body.senderName || '').trim();
+      const bankName = String(body.bankName || 'OPay').trim();
+      const transactionRef = String(body.transactionReference || '').trim();
+
+      if (!proofUrl) {
+        return respond(400, { success: false, error: 'No payment receipt image attached.' });
+      }
+
+      let base64Data = '';
+      let mimeType = 'image/jpeg';
+
+      if (proofUrl.startsWith('data:')) {
+        const match = proofUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          mimeType = match[1];
+          base64Data = match[2];
+        }
+      } else if (proofUrl.includes('fileId=')) {
+        const fileId = decodeURIComponent(proofUrl.split('fileId=').pop().split('&')[0]);
+        const fileRec = await getUploadedFile(fileId);
+        if (!fileRec || !fileRec.base64) {
+          return respond(404, { success: false, error: 'Receipt image file could not be loaded from storage.' });
+        }
+        base64Data = fileRec.base64;
+        mimeType = fileRec.mimeType || 'image/jpeg';
+      }
+
+      if (!base64Data) {
+        return respond(400, {
+          success: false,
+          error: 'Receipt image format is not directly scannable. Please open the Receipt image manually.',
+        });
+      }
+
+      const secrets = await getServerSecrets();
+      const turn = await generateAssistantTurn({
+        apiKey: secrets.geminiApiKey,
+        systemPrompt:
+          'You verify Nigerian bank/OPay transfer receipts for UNICAL CS HUB (₦500 dues to Divine Christopher Inyang / OPay 08139651907). Respond ONLY with valid JSON: {"verdict":"LIKELY_VALID"|"MISMATCH"|"UNREADABLE","summary":"short 1-sentence reason"}.',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `Compare this receipt image against student submission: Expected Amount=₦${expectedAmount}, Bank=${bankName}, Sender="${senderName}", Reference="${transactionRef}". Check if amount is ₦500, transfer succeeded, and reference/sender roughly match.`,
+              },
+              {
+                inlineData: {
+                  mimeType,
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+        toolDeclarations: [],
+      });
+      const raw = turn.parts.map((p) => p.text || '').join(' ').trim();
+      let parsed = { verdict: 'MISMATCH', summary: raw.slice(0, 180) || 'Review receipt manually.' };
+      try {
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const obj = JSON.parse(jsonMatch[0]);
+          parsed = {
+            verdict: ['LIKELY_VALID', 'MISMATCH', 'UNREADABLE'].includes(obj.verdict) ? obj.verdict : 'MISMATCH',
+            summary: String(obj.summary || '').slice(0, 220) || 'Review receipt manually.',
+          };
+        }
+      } catch {}
+      return respond(200, { success: true, ...parsed });
     }
 
     // Explicit Confirmation Card Execution (Destructive deletions)

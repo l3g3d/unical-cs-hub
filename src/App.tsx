@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider, useData } from './context/DataContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -8,23 +8,47 @@ import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Footer } from './components/layout/Footer';
-import { AiAssistantModal } from './components/ai/AiAssistantModal';
 
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { VerifyOtpPage } from './pages/VerifyOtpPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { StudentDashboard } from './pages/StudentDashboard';
-import { CourseNotesPage } from './pages/CourseNotesPage';
-import { TimetablePage } from './pages/TimetablePage';
-import { VenuesPage } from './pages/VenuesPage';
-import { AssignmentsPage } from './pages/AssignmentsPage';
-import { ComplaintsPage } from './pages/ComplaintsPage';
-import { PaymentPage } from './pages/PaymentPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { ShieldAlert, MailWarning, LogOut, GraduationCap } from 'lucide-react';
+
+const AiAssistantModal = lazy(() =>
+  import('./components/ai/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal }))
+);
+const StudentDashboard = lazy(() =>
+  import('./pages/StudentDashboard').then((m) => ({ default: m.StudentDashboard }))
+);
+const CourseNotesPage = lazy(() =>
+  import('./pages/CourseNotesPage').then((m) => ({ default: m.CourseNotesPage }))
+);
+const TimetablePage = lazy(() =>
+  import('./pages/TimetablePage').then((m) => ({ default: m.TimetablePage }))
+);
+const VenuesPage = lazy(() =>
+  import('./pages/VenuesPage').then((m) => ({ default: m.VenuesPage }))
+);
+const AssignmentsPage = lazy(() =>
+  import('./pages/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage }))
+);
+const ComplaintsPage = lazy(() =>
+  import('./pages/ComplaintsPage').then((m) => ({ default: m.ComplaintsPage }))
+);
+const PaymentPage = lazy(() =>
+  import('./pages/PaymentPage').then((m) => ({ default: m.PaymentPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const GpaCalculatorPage = lazy(() =>
+  import('./pages/GpaCalculatorPage').then((m) => ({ default: m.GpaCalculatorPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
 
 const AppContent: React.FC = () => {
   const { user, isAdmin, isLoading, logout } = useAuth();
@@ -64,7 +88,7 @@ const AppContent: React.FC = () => {
       const parts = raw.split('/');
       const tab = parts[0];
       const param = parts[1];
-      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'payment', 'complaints', 'profile', 'admin'];
+      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'admin'];
       if (validTabs.includes(tab)) {
         return { tab, param };
       }
@@ -78,7 +102,7 @@ const AppContent: React.FC = () => {
     if (fromHash) return fromHash;
     try {
       const saved = localStorage.getItem('unical_hub_active_tab');
-      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'payment', 'complaints', 'profile', 'admin'];
+      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'admin'];
       if (saved && validTabs.includes(saved)) {
         return saved;
       }
@@ -369,7 +393,13 @@ const AppContent: React.FC = () => {
               </div>
             </div>
           ) : (
-            <>
+            <Suspense
+              fallback={
+                <div className="min-h-[45vh] flex flex-col items-center justify-center space-y-3 py-16">
+                  <div className="w-8 h-8 border-2 border-royal-600/25 border-t-royal-600 rounded-full animate-spin" />
+                </div>
+              }
+            >
               {activeTab === 'dashboard' && (
                 <StudentDashboard
                   onNavigate={handleNavigate}
@@ -389,6 +419,8 @@ const AppContent: React.FC = () => {
               {activeTab === 'venues' && <VenuesPage />}
 
               {activeTab === 'assignments' && <AssignmentsPage />}
+
+              {activeTab === 'gpa' && <GpaCalculatorPage />}
 
               {activeTab === 'payment' && (
                 <PaymentPage
@@ -423,7 +455,7 @@ const AppContent: React.FC = () => {
                   </div>
                 )
               )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
@@ -438,11 +470,13 @@ const AppContent: React.FC = () => {
       />
 
       {/* CS HUB AI Assistant Dialog (Admin Only) */}
-      {isAdmin && (
-        <AiAssistantModal
-          isOpen={isAiModalOpen}
-          onClose={() => setIsAiModalOpen(false)}
-        />
+      {isAdmin && isAiModalOpen && (
+        <Suspense fallback={null}>
+          <AiAssistantModal
+            isOpen={isAiModalOpen}
+            onClose={() => setIsAiModalOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Mandatory Unread Announcements Gate on Login / Portal Entry */}

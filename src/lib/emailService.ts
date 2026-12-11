@@ -8,7 +8,7 @@ export interface EmailDispatchOptions {
   fullName: string;
   matricNumber?: string;
   type: 'REGISTRATION_OTP' | 'PASSWORD_RESET_OTP' | 'TEST_EMAIL';
-  code: string;
+  code?: string;
 }
 
 export interface EmailConfig {

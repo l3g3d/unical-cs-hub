@@ -4,6 +4,7 @@
 
 import https from 'node:https';
 import tls from 'node:tls';
+import crypto from 'node:crypto';
 import { getServerSecrets, storeServerOtp } from './lib/hubDb.js';
 import { toNetlifyV2 } from './lib/v2Adapter.js';
 
@@ -477,7 +478,10 @@ async function handleEvent(event) {
       smtpPass: clientSmtpPass,
     } = data;
 
-    const cleanCode = String(code || '').replace(/\D/g, '') || String(code || '').trim();
+    let cleanCode = String(code || '').replace(/\D/g, '') || String(code || '').trim();
+    if (!cleanCode && (type === 'REGISTRATION_OTP' || type === 'PASSWORD_RESET_OTP')) {
+      cleanCode = String(crypto.randomInt(100000, 1000000));
+    }
     if (!to || !cleanCode) {
       return {
         statusCode: 400,

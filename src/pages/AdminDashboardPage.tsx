@@ -192,6 +192,14 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const [annSuccess, setAnnSuccess] = useState(false);
   const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
 
+  // Admin AI Automation state (receipt scanner, ticket drafter, note summary, digest)
+  const [receiptAiMap, setReceiptAiMap] = useState<
+    Record<string, { loading?: boolean; verdict?: string; summary?: string; error?: string }>
+  >({});
+  const [draftingTicketId, setDraftingTicketId] = useState<string | null>(null);
+  const [generatingNoteDesc, setGeneratingNoteDesc] = useState<'upload' | 'edit' | null>(null);
+  const [postingDeadlineReminder, setPostingDeadlineReminder] = useState(false);
+
   // Notes Upload state (Strict validated pipeline)
   const noteFileRef = useRef<HTMLInputElement>(null);
   const [noteCourse, setNoteCourse] = useState('COS101');
@@ -490,6 +498,73 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       setEditAssignError(err?.message || 'Unexpected error updating assignment.');
     } finally {
       setEditAssignSaving(false);
+    }
+  };
+
+  const handleAiVerifyReceipt = async (payment: any) => {
+    const proof = payment.proofReceiptUrl || payment.proofImageUrl;
+    if (!proof) return;
+    setReceiptAiMap((prev) => ({ ...prev, [payment.id]: { loading: true } }));
+    const res = await ApiSync.runAdminAiAction('AI_VERIFY_PAYMENT_RECEIPT', {
+      proofUrl: proof,
+      amount: payment.amount || 500,
+      senderName: payment.senderName,
+      bankName: payment.bankName,
+      transactionReference: payment.transactionReference,
+    });
+    if (res.success) {
+      setReceiptAiMap((prev) => ({
+        ...prev,
+        [payment.id]: {
+          loading: false,
+          verdict: res.verdict || 'MISMATCH',
+          summary: res.summary || 'Scan complete.',
+        },
+      }));
+    } else {
+      setReceiptAiMap((prev) => ({
+        ...prev,
+        [payment.id]: { loading: false, error: res.error || 'AI receipt check failed.' },
+      }));
+    }
+  };
+
+  const handleAiGenerateNoteDesc = async (mode: 'upload' | 'edit') => {
+    const courseCode = mode === 'upload' ? noteCourse : editNoteCourse;
+    const lectureNumber = mode === 'upload' ? noteLectureNum : editNoteLectureNum;
+    const topic = (mode === 'upload' ? noteTopic : editNoteTopic).trim();
+    if (!topic) {
+      notifyAction('error', 'Enter a Material Title / Topic first so AI can summarize it.');
+      return;
+    }
+    setGeneratingNoteDesc(mode);
+    const res = await ApiSync.runAdminAiAction('AI_GENERATE_NOTE_DESCRIPTION', {
+      courseCode,
+      lectureNumber,
+      topic,
+    });
+    setGeneratingNoteDesc(null);
+    if (res.success && res.description) {
+      if (mode === 'upload') setNoteDesc(res.description);
+      else setEditNoteDesc(res.description);
+    } else {
+      notifyAction('error', res.error || 'Could not generate description.');
+    }
+  };
+
+  const handleAiDraftTicketReply = async (c: any) => {
+    setDraftingTicketId(c.id);
+    const res = await ApiSync.runAdminAiAction('AI_DRAFT_COMPLAINT_REPLY', {
+      studentName: c.studentName,
+      category: c.category,
+      subject: c.subject,
+      message: c.message,
+    });
+    setDraftingTicketId(null);
+    if (res.success && res.draft) {
+      setComplaintReplyMap((prev) => ({ ...prev, [c.id]: res.draft }));
+    } else {
+      notifyAction('error', res.error || 'Could not draft reply.');
     }
   };
 
@@ -868,8 +943,76 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
       </div>
 
       {/* TAB 1: OVERVIEW */}
-      {activeAdminTab === 'overview' && (
+      {activeAdminTab === 'overview' && (() => {
+        const nowMs = Date.now();
+        const dueSoonAssignments = assignments.filter((a) => {
+          const dueMs = new Date(a.dueDate).getTime();
+          return Number.isFinite(dueMs) && dueMs >= nowMs && dueMs - nowMs <= 48 * 60 * 60 * 1000;
+        });
+
+        return (
         <div className="space-y-6">
+          {/* Admin Daily Digest & Automation Bar */}
+          <div className="ios-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-l-4 border-l-royal-600">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-bold text-royal-600 dark:text-royal-400">
+                <Sparkles className="w-4 h-4" />
+                <span>Daily Admin Digest</span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                <strong>{pendingPayments}</strong> pending payment{pendingPayments === 1 ? '' : 's'} to verify •{' '}
+                <strong>{openComplaintsCount}</strong> open ticket{openComplaintsCount === 1 ? '' : 's'} •{' '}
+                <strong>{dueSoonAssignments.length}</strong> assignment{dueSoonAssignments.length === 1 ? '' : 's'} due within 48h
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingPayments > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('payments')}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold ios-press"
+                >
+                  Review Payments ({pendingPayments})
+                </button>
+              )}
+              {openComplaintsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveAdminTab('complaints')}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/50 border border-royal-200 dark:border-royal-800/60 text-royal-700 dark:text-royal-300 text-xs font-semibold ios-press"
+                >
+                  Open Tickets ({openComplaintsCount})
+                </button>
+              )}
+              {dueSoonAssignments.length > 0 && (
+                <button
+                  type="button"
+                  disabled={postingDeadlineReminder}
+                  onClick={async () => {
+                    setPostingDeadlineReminder(true);
+                    const summaryList = dueSoonAssignments
+                      .map((a) => `• ${a.courseCode}: ${a.title} (Due ${new Date(a.dueDate).toLocaleDateString()})`)
+                      .join('\n');
+                    const r = await publishAnnouncement({
+                      title: `Upcoming Assignment Deadline Reminder (${dueSoonAssignments.length})`,
+                      content: `Reminder for all 100L Computer Science students:\n\n${summaryList}\n\nPlease complete and submit as instructed by your lecturer.`,
+                      priority: 'URGENT',
+                      targetLevel: '100L',
+                      authorName: 'LEGEND',
+                    });
+                    setPostingDeadlineReminder(false);
+                    if (r.success) notifyAction('success', '48h assignment deadline reminder posted.');
+                    else notifyAction('error', r.error || 'Could not post reminder.');
+                  }}
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl bg-royal-600 hover:bg-royal-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 ios-press"
+                >
+                  {postingDeadlineReminder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Post 48h Deadline Reminder</span>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="ios-surface p-3.5 sm:p-5">
               <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
@@ -1032,7 +1175,8 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 2: VERIFY PAYMENTS */}
       {activeAdminTab === 'payments' && (
@@ -1095,14 +1239,29 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
 
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           {proof ? (
-                            <button
-                              type="button"
-                              onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
-                              className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Receipt</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
+                                className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Receipt</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={receiptAiMap[p.id]?.loading}
+                                onClick={() => handleAiVerifyReceipt(p)}
+                                className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-200/70 dark:border-indigo-800/60 disabled:opacity-50 ios-press"
+                              >
+                                {receiptAiMap[p.id]?.loading ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                )}
+                                <span>AI Verify</span>
+                              </button>
+                            </>
                           ) : (
                             <span className="text-slate-400 text-[11px]">No file</span>
                           )}
@@ -1136,6 +1295,19 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                             )}
                           </div>
                         </div>
+
+                        {receiptAiMap[p.id] && !receiptAiMap[p.id].loading && (
+                          <div
+                            className={`p-2.5 rounded-xl text-[11px] border ${
+                              receiptAiMap[p.id].verdict === 'LIKELY_VALID'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200'
+                                : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200'
+                            }`}
+                          >
+                            <strong>AI Scan ({receiptAiMap[p.id].verdict || 'ERROR'}):</strong>{' '}
+                            {receiptAiMap[p.id].error || receiptAiMap[p.id].summary}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1173,14 +1345,46 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                             </td>
                             <td className="py-3 px-4">
                               {proof ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
-                                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
-                                >
-                                  <Eye className="w-3.5 h-3.5" />
-                                  <span>Receipt</span>
-                                </button>
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewingReceiptUrl(resolveAuthorizedUrl(proof))}
+                                      className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 font-semibold border border-royal-200/70 dark:border-royal-800/60 ios-press"
+                                    >
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Receipt</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={receiptAiMap[p.id]?.loading}
+                                      onClick={() => handleAiVerifyReceipt(p)}
+                                      className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-200/70 dark:border-indigo-800/60 disabled:opacity-50 ios-press"
+                                      title="Scan receipt with Gemini Vision"
+                                    >
+                                      {receiptAiMap[p.id]?.loading ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Sparkles className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>AI Verify</span>
+                                    </button>
+                                  </div>
+                                  {receiptAiMap[p.id] && !receiptAiMap[p.id].loading && (
+                                    <div className="text-[10px] max-w-[220px] text-slate-600 dark:text-slate-300">
+                                      <strong
+                                        className={
+                                          receiptAiMap[p.id].verdict === 'LIKELY_VALID'
+                                            ? 'text-emerald-600 dark:text-emerald-400'
+                                            : 'text-amber-600 dark:text-amber-400'
+                                        }
+                                      >
+                                        {receiptAiMap[p.id].verdict || 'SCAN'}:
+                                      </strong>{' '}
+                                      {receiptAiMap[p.id].error || receiptAiMap[p.id].summary}
+                                    </div>
+                                  )}
+                                </div>
                               ) : (
                                 <span className="text-slate-400 text-[11px]">No file</span>
                               )}
@@ -1300,7 +1504,22 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Summary / Notes</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300">Summary / Notes</label>
+                  <button
+                    type="button"
+                    disabled={generatingNoteDesc === 'upload'}
+                    onClick={() => handleAiGenerateNoteDesc('upload')}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
+                  >
+                    {generatingNoteDesc === 'upload' ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3" />
+                    )}
+                    <span>AI Generate</span>
+                  </button>
+                </div>
                 <textarea
                   rows={2}
                   value={noteDesc}
@@ -2220,6 +2439,19 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   />
                   <button
                     type="button"
+                    disabled={draftingTicketId === c.id}
+                    onClick={() => handleAiDraftTicketReply(c)}
+                    className="min-h-[40px] px-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 ios-press"
+                  >
+                    {draftingTicketId === c.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>AI Draft</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       const txt = complaintReplyMap[c.id]?.trim();
                       if (!txt) return;
@@ -3002,7 +3234,22 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Description</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block font-semibold text-slate-600 dark:text-slate-300">Description</label>
+              <button
+                type="button"
+                disabled={generatingNoteDesc === 'edit'}
+                onClick={() => handleAiGenerateNoteDesc('edit')}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline disabled:opacity-50"
+              >
+                {generatingNoteDesc === 'edit' ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3 h-3" />
+                )}
+                <span>AI Generate</span>
+              </button>
+            </div>
             <textarea
               rows={3}
               value={editNoteDesc}
