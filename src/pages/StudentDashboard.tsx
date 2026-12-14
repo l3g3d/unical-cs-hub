@@ -17,7 +17,6 @@ import {
   Lock,
   Sparkles,
   ChevronRight,
-  Calculator,
 } from 'lucide-react';
 
 interface Props {
@@ -160,38 +159,51 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
         </div>
       )}
 
-      {/* Next Class Live Countdown + Quick GPA Link */}
+      {/* iOS-Style Next Class Live Countdown Widget */}
       {nextClassInfo && (
-        <div className="ios-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 border-l-royal-600">
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-royal-50 dark:bg-royal-950/70 text-royal-600 dark:text-royal-400 flex items-center justify-center flex-shrink-0">
-              <Clock className="w-5 h-5" />
+        <div className="ios-surface rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-slate-200/80 dark:border-white/10">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-royal-600 to-navy-900 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+              <Clock className="w-6 h-6 sm:w-7 sm:h-7" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-royal-100 dark:bg-royal-950 text-royal-700 dark:text-royal-300">
-                  {nextClassInfo.inProgress ? 'In Progress Now' : formatCountdown(nextClassInfo.diffMinutes)}
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-royal-50 dark:bg-royal-950/80 text-royal-700 dark:text-royal-300 border border-royal-200/70 dark:border-royal-800/60">
+                  {nextClassInfo.inProgress && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                  <span>{nextClassInfo.inProgress ? 'Live Lecture' : 'Next Class'}</span>
                 </span>
-                <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  {nextClassInfo.entry.courseCode} — {nextClassInfo.entry.courseTitle}
+                <span className="text-xs font-extrabold text-royal-600 dark:text-royal-400">
+                  {nextClassInfo.entry.courseCode}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-                <span>{nextClassInfo.entry.dayOfWeek} {nextClassInfo.entry.startTime}–{nextClassInfo.entry.endTime}</span>
-                <span>•</span>
-                <span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3 text-royal-500" />{nextClassInfo.entry.venue}</span>
+              <h3 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-snug break-words">
+                {nextClassInfo.entry.courseTitle}
+              </h3>
+              <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  {nextClassInfo.entry.dayOfWeek} • {nextClassInfo.entry.startTime}–{nextClassInfo.entry.endTime}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">•</span>
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <MapPin className="w-3.5 h-3.5 text-royal-500 flex-shrink-0" />
+                  <span>{nextClassInfo.entry.venue}</span>
+                </span>
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('gpa')}
-            className="min-h-[38px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-royal-950/60 text-slate-700 dark:text-slate-200 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition ios-press flex-shrink-0"
-          >
-            <Calculator className="w-3.5 h-3.5 text-royal-600 dark:text-royal-400" />
-            <span>GPA Calculator</span>
-          </button>
+          <div className="sm:min-w-[168px] rounded-2xl bg-slate-100/90 dark:bg-[#162742] border border-slate-200/80 dark:border-white/10 px-4 py-3 sm:text-right flex sm:flex-col items-center sm:items-end justify-between gap-2 flex-shrink-0">
+            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+              {nextClassInfo.inProgress ? 'Status' : 'Starts In'}
+            </span>
+            <div className="text-xl sm:text-2xl font-black tracking-tight tabular-nums text-royal-600 dark:text-royal-300">
+              {nextClassInfo.inProgress
+                ? 'In Progress'
+                : formatCountdown(nextClassInfo.diffMinutes).replace(/^Starts in\s+|^In\s+/i, '')}
+            </div>
+          </div>
         </div>
       )}
 
