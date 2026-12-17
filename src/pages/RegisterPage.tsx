@@ -7,6 +7,7 @@ import {
   User,
   Hash,
   Lock,
+  ArrowLeft,
   ArrowRight,
   AlertCircle,
   Loader2,
@@ -17,9 +18,10 @@ import {
 interface Props {
   onLoginClick: () => void;
   onOtpSent: (email: string, password: string) => void;
+  onBackToHome: () => void;
 }
 
-export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
+export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent, onBackToHome }) => {
   const { sendRegistrationOtp } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
@@ -69,6 +71,15 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent }) => {
 
   return (
     <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-14 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+      <button
+        type="button"
+        onClick={onBackToHome}
+        className="fixed top-4 left-4 z-20 min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/85 dark:bg-[#0F1D32]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-sm text-navy-900 dark:text-slate-100 hover:text-royal-600 dark:hover:text-royal-300 text-xs font-bold tracking-wide transition ios-press"
+      >
+        <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
+        <span>BACK TO HOMEPAGE</span>
+      </button>
+
       <button
         type="button"
         onClick={toggleTheme}

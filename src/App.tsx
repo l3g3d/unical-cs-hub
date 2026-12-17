@@ -280,6 +280,7 @@ const AppContent: React.FC = () => {
         <LoginPage
           onRegisterClick={() => updateAuthView('register')}
           onForgotPasswordClick={() => updateAuthView('forgot_password')}
+          onBackToHome={() => updateAuthView('landing')}
           onLoginSuccess={() => {
             clearPendingAuth();
             setActiveTab('dashboard');
@@ -292,6 +293,7 @@ const AppContent: React.FC = () => {
       return (
         <RegisterPage
           onLoginClick={() => updateAuthView('login')}
+          onBackToHome={() => updateAuthView('landing')}
           onOtpSent={handleOtpSent}
         />
       );

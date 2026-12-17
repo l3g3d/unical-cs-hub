@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ApiSync } from '../../lib/apiSync';
+import { AnnouncementDetailModal, ModalNoticeData } from '../common/AnnouncementDetailModal';
 import {
   Bell,
   Search,
@@ -27,9 +28,19 @@ interface Props {
 export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
   const { user, isAdmin, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const { notifications, unreadNotifsCount, markNotificationRead, markAllNotificationsRead, courses, notes, assignments } = useData();
+  const {
+    notifications,
+    unreadNotifsCount,
+    markNotificationRead,
+    markAllNotificationsRead,
+    announcements,
+    courses,
+    notes,
+    assignments,
+  } = useData();
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [selectedNotice, setSelectedNotice] = useState<ModalNoticeData | null>(null);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
@@ -277,9 +288,32 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
                         type="button"
                         onClick={() => {
                           markNotificationRead(n.id);
-                          if (n.link) {
-                            setActiveTab(n.link.replace('/', '').split('/')[0] || 'dashboard');
-                            setShowNotifications(false);
+                          setShowNotifications(false);
+                          const matchedAnn = announcements.find(
+                            (a) =>
+                              a.title.trim().toLowerCase() === n.title.trim().toLowerCase() ||
+                              n.title.toLowerCase().includes(a.title.trim().toLowerCase())
+                          );
+                          if (matchedAnn) {
+                            setSelectedNotice({
+                              id: matchedAnn.id,
+                              title: matchedAnn.title,
+                              content: matchedAnn.content,
+                              priority: matchedAnn.priority,
+                              targetLevel: matchedAnn.targetLevel,
+                              authorName: matchedAnn.authorName,
+                              createdAt: matchedAnn.createdAt,
+                            });
+                          } else {
+                            setSelectedNotice({
+                              id: n.id,
+                              title: n.title,
+                              content: n.message,
+                              priority: n.type === 'system' ? 'URGENT' : 'NORMAL',
+                              authorName: 'LEGEND',
+                              createdAt: n.createdAt,
+                              link: n.link,
+                            });
                           }
                         }}
                         className={`w-full p-3.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-navy-800/70 transition block ${
@@ -406,6 +440,15 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
           </div>
         </div>
       </div>
+
+      <AnnouncementDetailModal
+        notice={selectedNotice}
+        onClose={() => setSelectedNotice(null)}
+        onNavigateLink={(link) => {
+          const tab = link.replace('/', '').split('/')[0];
+          if (tab) setActiveTab(tab);
+        }}
+      />
     </header>
   );
 };
