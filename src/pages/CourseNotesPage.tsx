@@ -162,7 +162,7 @@ export const CourseNotesPage: React.FC<Props> = ({
             <div>
               <h3 className="font-bold text-sm sm:text-base">Notes Download & Reading Protected</h3>
               <p className="text-xs opacity-90 mt-1 max-w-xl leading-relaxed">
-                Lecture notes unlock once your ₦1,000 departmental dues payment is verified by the Course Rep. Transfer ₦1,000 to OPay (Divine Christopher Inyang: 08139651907) and submit your receipt.
+                Lecture notes unlock once your ₦1,000 departmental dues payment is verified. Transfer ₦1,000 to OPay (Divine Christopher Inyang: 8139651907) and submit your receipt.
               </p>
             </div>
           </div>

@@ -455,7 +455,7 @@ export const PdfViewerModal: React.FC<Props> = ({
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 font-semibold">
                   Payment Details
                 </div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white">OPay: 08139651907</div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">OPay: 8139651907</div>
                 <div className="text-xs text-slate-600 dark:text-slate-400">Divine Christopher Inyang</div>
               </div>
               <div className="flex flex-col sm:flex-row gap-3 w-full">

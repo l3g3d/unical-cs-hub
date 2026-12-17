@@ -693,7 +693,7 @@ async function handleEvent(event) {
       const turn = await generateAssistantTurn({
         apiKey: secrets.geminiApiKey,
         systemPrompt:
-          'You verify Nigerian bank/OPay transfer receipts for UNICAL CS HUB (₦1,000 dues to Divine Christopher Inyang / OPay 08139651907). Respond ONLY with valid JSON: {"verdict":"LIKELY_VALID"|"MISMATCH"|"UNREADABLE","summary":"short 1-sentence reason"}.',
+          'You verify Nigerian bank/OPay transfer receipts for UNICAL CS HUB (₦1,000 dues to Divine Christopher Inyang / OPay 8139651907). Respond ONLY with valid JSON: {"verdict":"LIKELY_VALID"|"MISMATCH"|"UNREADABLE","summary":"short 1-sentence reason"}.',
         contents: [
           {
             role: 'user',

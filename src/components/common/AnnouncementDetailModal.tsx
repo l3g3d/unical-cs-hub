@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Megaphone, X, Calendar, User, ExternalLink, Paperclip } from 'lucide-react';
 
 export interface ModalNoticeData {
@@ -54,7 +55,10 @@ export const AnnouncementDetailModal: React.FC<Props> = ({
     if (!notice) return;
     setClosing(false);
 
-    const prevOverflow = document.body.style.overflow;
+    const savedScrollY = window.scrollY;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -65,7 +69,9 @@ export const AnnouncementDetailModal: React.FC<Props> = ({
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.scrollTo(0, savedScrollY);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [notice?.id]);
@@ -78,13 +84,13 @@ export const AnnouncementDetailModal: React.FC<Props> = ({
     }, 150);
   };
 
-  if (!notice) return null;
+  if (!notice || typeof document === 'undefined') return null;
 
   const isUrgent = notice.priority === 'URGENT';
 
-  return (
+  return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/70 backdrop-blur-sm transition-opacity duration-150 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe bg-navy-950/75 backdrop-blur-sm transition-opacity duration-150 ${
         closing ? 'opacity-0' : 'opacity-100'
       }`}
       role="dialog"
@@ -95,7 +101,7 @@ export const AnnouncementDetailModal: React.FC<Props> = ({
       }}
     >
       <div
-        className={`w-full max-w-xl max-h-[85dvh] bg-white dark:bg-[#0F1D32] text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden transition-all duration-150 ${
+        className={`w-full max-w-xl max-h-[calc(100dvh-2.5rem)] sm:max-h-[85dvh] bg-white dark:bg-[#0F1D32] text-slate-900 dark:text-slate-100 rounded-2xl border border-slate-200/80 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden transition-all duration-150 ${
           closing ? 'scale-95 opacity-0' : 'scale-100 opacity-100 animate-fade-in'
         }`}
       >
@@ -234,6 +240,7 @@ export const AnnouncementDetailModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

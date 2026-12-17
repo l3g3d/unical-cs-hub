@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -17,6 +18,7 @@ import {
   CheckCheck,
   Sun,
   Moon,
+  X,
 } from 'lucide-react';
 
 interface Props {
@@ -44,6 +46,27 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
+
+  useEffect(() => {
+    if (!showNotifications) return;
+    const savedScrollY = window.scrollY;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowNotifications(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      window.scrollTo(0, savedScrollY);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showNotifications]);
 
   const filteredCourses = searchQuery.trim()
     ? courses.filter(
@@ -254,84 +277,105 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
               )}
             </button>
 
-            {showNotifications && (
-              <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[4.25rem] sm:top-full sm:mt-2 w-auto sm:w-96 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-navy-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-navy-800 text-slate-800 dark:text-slate-100 z-50 overflow-hidden animate-fade-in">
-                <div className="bg-navy-900 text-white px-4 py-3.5 flex items-center justify-between border-b border-navy-800">
-                  <div className="flex items-center gap-2">
-                    <Bell className="w-4 h-4 text-royal-400" />
-                    <span className="font-semibold text-xs sm:text-sm">Notifications</span>
-                    <span className="text-[10px] bg-royal-600 px-2 py-0.5 rounded-full font-bold">
-                      {unreadNotifsCount} new
-                    </span>
-                  </div>
-                  {unreadNotifsCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={markAllNotificationsRead}
-                      className="text-[11px] text-royal-300 hover:text-white flex items-center gap-1 transition"
-                    >
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      Mark read
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-navy-800">
-                  {notifications.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-slate-400">
-                      You're all caught up.
+            {showNotifications && typeof document !== 'undefined' && createPortal(
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-safe pb-safe bg-navy-950/75 backdrop-blur-sm animate-fade-in"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Notifications"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setShowNotifications(false);
+                }}
+              >
+                <div className="w-full max-w-md max-h-[calc(100dvh-2.5rem)] sm:max-h-[82dvh] bg-white dark:bg-[#0F1D32] rounded-2xl shadow-2xl border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-100 flex flex-col overflow-hidden">
+                  <div className="bg-navy-900 dark:bg-[#091322] text-white px-4 py-3.5 flex items-center justify-between gap-2 border-b border-white/10 flex-shrink-0">
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-royal-400" />
+                      <span className="font-semibold text-xs sm:text-sm">Notifications</span>
+                      <span className="text-[10px] bg-royal-600 px-2 py-0.5 rounded-full font-bold">
+                        {unreadNotifsCount} new
+                      </span>
                     </div>
-                  ) : (
-                    notifications.map((n) => (
+                    <div className="flex items-center gap-2">
+                      {unreadNotifsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotificationsRead}
+                          className="text-[11px] text-royal-300 hover:text-white flex items-center gap-1 transition"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          <span>Mark read</span>
+                        </button>
+                      )}
                       <button
-                        key={n.id}
                         type="button"
-                        onClick={() => {
-                          markNotificationRead(n.id);
-                          setShowNotifications(false);
-                          const matchedAnn = announcements.find(
-                            (a) =>
-                              a.title.trim().toLowerCase() === n.title.trim().toLowerCase() ||
-                              n.title.toLowerCase().includes(a.title.trim().toLowerCase())
-                          );
-                          if (matchedAnn) {
-                            setSelectedNotice({
-                              id: matchedAnn.id,
-                              title: matchedAnn.title,
-                              content: matchedAnn.content,
-                              priority: matchedAnn.priority,
-                              targetLevel: matchedAnn.targetLevel,
-                              authorName: matchedAnn.authorName,
-                              createdAt: matchedAnn.createdAt,
-                            });
-                          } else {
-                            setSelectedNotice({
-                              id: n.id,
-                              title: n.title,
-                              content: n.message,
-                              priority: n.type === 'system' ? 'URGENT' : 'NORMAL',
-                              authorName: 'LEGEND',
-                              createdAt: n.createdAt,
-                              link: n.link,
-                            });
-                          }
-                        }}
-                        className={`w-full p-3.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-navy-800/70 transition block ${
-                          !n.isRead ? 'bg-royal-50/50 dark:bg-royal-950/30' : ''
-                        }`}
+                        onClick={() => setShowNotifications(false)}
+                        aria-label="Close notifications"
+                        className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition"
                       >
-                        <div className="flex items-start justify-between gap-2 mb-0.5">
-                          <span className="font-semibold text-slate-900 dark:text-white">{n.title}</span>
-                          <span className="text-[10px] text-slate-400 flex-shrink-0">
-                            {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <p className="text-slate-600 dark:text-slate-400 line-clamp-2">{n.message}</p>
+                        <X className="w-4 h-4" />
                       </button>
-                    ))
-                  )}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-white/10">
+                    {notifications.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-400">
+                        You're all caught up.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            setShowNotifications(false);
+                            const matchedAnn = announcements.find(
+                              (a) =>
+                                a.title.trim().toLowerCase() === n.title.trim().toLowerCase() ||
+                                n.title.toLowerCase().includes(a.title.trim().toLowerCase())
+                            );
+                            if (matchedAnn) {
+                              setSelectedNotice({
+                                id: matchedAnn.id,
+                                title: matchedAnn.title,
+                                content: matchedAnn.content,
+                                priority: matchedAnn.priority,
+                                targetLevel: matchedAnn.targetLevel,
+                                authorName: matchedAnn.authorName,
+                                createdAt: matchedAnn.createdAt,
+                              });
+                            } else {
+                              setSelectedNotice({
+                                id: n.id,
+                                title: n.title,
+                                content: n.message,
+                                priority: n.type === 'system' ? 'URGENT' : 'NORMAL',
+                                authorName: 'LEGEND',
+                                createdAt: n.createdAt,
+                                link: n.link,
+                              });
+                            }
+                          }}
+                          className={`w-full p-3.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-[#162742] transition block ${
+                            !n.isRead ? 'bg-royal-50/50 dark:bg-royal-950/30' : ''
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-0.5">
+                            <span className="font-semibold text-slate-900 dark:text-white">{n.title}</span>
+                            <span className="text-[10px] text-slate-400 flex-shrink-0">
+                              {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 dark:text-slate-400 line-clamp-2">{n.message}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             )}
           </div>
 
