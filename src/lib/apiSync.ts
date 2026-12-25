@@ -2,7 +2,18 @@
 // Keeps all registered students, assignments, notes, payments,
 // and timetable synchronized across all devices and accounts.
 
+import { getOrCreateDeviceId } from './deviceIdentity';
+
 const AUTH_TOKEN_KEY = 'unical_hub_auth_token';
+
+type SessionInvalidatedPayload = {
+  displaced: boolean;
+  loggedOut?: boolean;
+  message: string;
+};
+
+type SessionInvalidatedListener = (payload: SessionInvalidatedPayload) => void;
+const sessionListeners = new Set<SessionInvalidatedListener>();
 
 /**
  * Resolves a Netlify Function URL across local dev servers, Netlify deploys,
@@ -45,9 +56,35 @@ export interface HubResponse<T = any> {
   executedTools?: any[];
   proposedAction?: any;
   readAnnouncementIds?: string[];
+  requiresDeviceVerification?: boolean;
+  challengeToken?: string;
+  maskedEmail?: string;
+  deviceApproved?: boolean;
+  sessionDisplaced?: boolean;
+  loggedOut?: boolean;
+  logs?: any[];
+  totalFiltered?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
+  summary?: any;
 }
 
 export const ApiSync = {
+  onSessionInvalidated(listener: SessionInvalidatedListener): () => void {
+    sessionListeners.add(listener);
+    return () => {
+      sessionListeners.delete(listener);
+    };
+  },
+
+  _notifySessionInvalidated(payload: SessionInvalidatedPayload) {
+    sessionListeners.forEach((cb) => {
+      try {
+        cb(payload);
+      } catch {}
+    });
+  },
   getAuthToken(): string | null {
     if (typeof window === 'undefined') return null;
     return localStorage.getItem(AUTH_TOKEN_KEY);
@@ -116,8 +153,17 @@ export const ApiSync = {
         headers: this.getHeaders(),
       });
       if (!res.ok) {
-        if (res.status === 401) {
-          console.warn('[ApiSync] Session expired or invalid.');
+        if (res.status === 401 && this.getAuthToken()) {
+          const json = await res.json().catch(() => null);
+          this._notifySessionInvalidated({
+            displaced: Boolean(json?.sessionDisplaced),
+            loggedOut: Boolean(json?.loggedOut),
+            message:
+              json?.error ||
+              (json?.sessionDisplaced
+                ? 'Your account was signed in on another device. For your security, this session has ended.'
+                : 'Your session expired. Please sign in again to continue.'),
+          });
         }
         return null;
       }
@@ -142,6 +188,15 @@ export const ApiSync = {
         body: JSON.stringify({ action, data, key }),
       });
       const json = await res.json().catch(() => ({ success: res.ok }));
+      if (res.status === 401 && this.getAuthToken() && (json?.sessionDisplaced || json?.loggedOut || json?.sessionExpired)) {
+        this._notifySessionInvalidated({
+          displaced: Boolean(json?.sessionDisplaced),
+          loggedOut: Boolean(json?.loggedOut),
+          message:
+            json?.error ||
+            'Your account was signed in on another device. For your security, this session has ended.',
+        });
+      }
       return {
         success: res.ok && json?.success !== false,
         ...json,
@@ -156,11 +211,47 @@ export const ApiSync = {
   // AUTHENTICATION & SESSIONS
   // ------------------------------------------------------------
   async login(email: string, password: string): Promise<HubResponse> {
-    const res = await this.pushUpdate('LOGIN', { email, password });
+    const res = await this.pushUpdate('LOGIN', {
+      email,
+      password,
+      deviceId: getOrCreateDeviceId(),
+    });
+    if (res.success && res.token && !res.requiresDeviceVerification) {
+      this.setAuthToken(res.token);
+    }
+    return res;
+  },
+
+  async verifyDeviceOtp(email: string, otp: string, challengeToken: string): Promise<HubResponse> {
+    const res = await this.pushUpdate('VERIFY_DEVICE_OTP', {
+      email,
+      otp,
+      challengeToken,
+      deviceId: getOrCreateDeviceId(),
+    });
     if (res.success && res.token) {
       this.setAuthToken(res.token);
     }
     return res;
+  },
+
+  async resendDeviceOtp(email: string, challengeToken: string): Promise<HubResponse> {
+    return this.pushUpdate('RESEND_DEVICE_OTP', {
+      email,
+      challengeToken,
+      deviceId: getOrCreateDeviceId(),
+    });
+  },
+
+  async logoutRemotely(): Promise<void> {
+    if (!this.getAuthToken()) return;
+    try {
+      await fetch(this.getEndpoint(), {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ action: 'LOGOUT', data: {} }),
+      });
+    } catch {}
   },
 
   async registerUser(data: {
@@ -170,7 +261,10 @@ export const ApiSync = {
     fullName?: string;
     matricNumber?: string;
   }): Promise<HubResponse> {
-    const res = await this.pushUpdate('REGISTER_USER', data);
+    const res = await this.pushUpdate('REGISTER_USER', {
+      ...data,
+      deviceId: getOrCreateDeviceId(),
+    });
     if (res.success && res.token) {
       this.setAuthToken(res.token);
     }
@@ -403,6 +497,16 @@ export const ApiSync = {
     return this.pushUpdate('CONFIRM_MATRIC_CHANGE', { newMatricNumber, otp });
   },
 
+  async fetchActivityLogs(filters: {
+    search?: string;
+    category?: string;
+    dateFilter?: string;
+    page?: number;
+    pageSize?: number;
+  } = {}): Promise<HubResponse> {
+    return this.pushUpdate('GET_ACTIVITY_LOGS', filters);
+  },
+
   async runAdminAiAction<T = any>(action: string, payload: Record<string, any>): Promise<HubResponse<T> & Record<string, any>> {
     try {
       const token = this.getAuthToken();
@@ -414,6 +518,15 @@ export const ApiSync = {
         body: JSON.stringify({ action, ...payload }),
       });
       const json = await res.json();
+      if (res.status === 401 && (json?.sessionDisplaced || json?.loggedOut || json?.sessionInvalidated)) {
+        this._notifySessionInvalidated({
+          displaced: Boolean(json?.sessionDisplaced),
+          loggedOut: Boolean(json?.loggedOut),
+          message:
+            json?.error ||
+            'Your account was signed in on another device. For your security, this session has ended.',
+        });
+      }
       if (!res.ok) {
         return { success: false, error: json?.error || `AI request failed (${res.status}).` };
       }

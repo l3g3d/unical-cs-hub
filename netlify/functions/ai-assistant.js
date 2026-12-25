@@ -518,6 +518,15 @@ async function handleEvent(event) {
   try {
     const rawAuth = event.headers?.authorization || event.headers?.Authorization || '';
     const authResult = rawAuth ? await verifySessionToken(rawAuth) : null;
+    if (authResult?.sessionDisplaced) {
+      return respond(401, {
+        success: false,
+        sessionDisplaced: true,
+        sessionExpired: true,
+        code: 'SESSION_DISPLACED',
+        error: 'Your account was signed in on another device. For your security, this session has ended.',
+      });
+    }
     if (authResult?.banned) {
       return respond(403, {
         success: false,

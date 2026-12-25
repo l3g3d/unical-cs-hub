@@ -13,6 +13,7 @@ import {
   User,
   Lock,
   Calculator,
+  Code2,
 } from 'lucide-react';
 
 interface Props {
@@ -40,6 +41,7 @@ export const Sidebar: React.FC<Props> = ({ activeTab, setActiveTab, onOpenAi }) 
     { id: 'payment', label: '₦1,000 Dues', icon: CreditCard },
     { id: 'complaints', label: 'Helpdesk', icon: HelpCircle },
     { id: 'profile', label: 'Settings & Profile', icon: User },
+    { id: 'creator', label: 'About the Creator', icon: Code2 },
   ];
 
   return (

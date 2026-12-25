@@ -23,7 +23,29 @@ interface AuthContextType {
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   registeredUsers: UserProfile[];
-  login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
+  login: (
+    email: string,
+    pass: string
+  ) => Promise<{
+    success: boolean;
+    error?: string;
+    requiresDeviceVerification?: boolean;
+    email?: string;
+    maskedEmail?: string;
+    challengeToken?: string;
+    cooldownSeconds?: number;
+    retryAfterSeconds?: number;
+    message?: string;
+  }>;
+  verifyDeviceOtp: (
+    email: string,
+    otp: string,
+    challengeToken: string
+  ) => Promise<{ success: boolean; deviceApproved?: boolean; error?: string }>;
+  resendDeviceOtp: (
+    email: string,
+    challengeToken: string
+  ) => Promise<{ success: boolean; cooldownSeconds?: number; retryAfterSeconds?: number; error?: string }>;
   logout: () => void;
   sendRegistrationOtp: (
     email: string,
@@ -97,18 +119,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   };
 
-  const getPasswordStore = (): Record<string, string> => {
+  const savePassword = (_email: string, _password: string) => {
+    // Do not store plaintext passwords in browser storage
     try {
-      const raw = localStorage.getItem('unical_hub_passwords');
-      if (raw) return JSON.parse(raw);
+      localStorage.removeItem('unical_hub_passwords');
     } catch {}
-    return {};
-  };
-
-  const savePassword = (email: string, password: string) => {
-    const store = getPasswordStore();
-    store[email.toLowerCase()] = password;
-    localStorage.setItem('unical_hub_passwords', JSON.stringify(store));
   };
 
   const sanitizeUsers = (list: UserProfile[]): UserProfile[] => {
@@ -195,6 +210,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     try {
+      localStorage.removeItem('unical_hub_passwords');
+    } catch {}
+
+    const unsubInvalidSession = ApiSync.onSessionInvalidated((payload) => {
+      ApiSync.setAuthToken(null);
+      setUser(null);
+      localStorage.removeItem('unical_hub_current_user');
+      MockStore.clearPersonalDataOnLogout();
+      setSessionNotice(
+        payload.displaced
+          ? 'Your account was signed in on another device. For your security, this session has ended.'
+          : payload.message || 'Your session expired. Please sign in again to continue.'
+      );
+    });
+
+    try {
       const storedUsersRaw = localStorage.getItem('unical_hub_registered_users');
       let usersList: UserProfile[] = storedUsersRaw ? JSON.parse(storedUsersRaw) : [];
       usersList = sanitizeUsers(usersList);
@@ -230,28 +261,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     syncRemoteUsers();
     const interval = setInterval(syncRemoteUsers, 15000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      unsubInvalidSession();
+    };
   }, []);
 
-  const login = async (email: string, pass: string): Promise<{ success: boolean; error?: string }> => {
+  const completeAuthenticatedSession = async (rawUser: any, emailForAdminCheck: string) => {
+    const isTryingAdmin = emailForAdminCheck.trim().toLowerCase() === ADMIN_EMAIL;
+    const authedUser: UserProfile = {
+      ...rawUser,
+      role: isTryingAdmin ? 'admin' : 'student',
+    };
+    setSessionNotice(null);
+    localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
+    MockStore.resetSessionForUser(authedUser.email);
+    setUser(authedUser);
+    await syncRemoteUsers();
+    await MockStore.forceSync();
+  };
+
+  const login = async (email: string, pass: string) => {
     setIsLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      const isTryingAdmin = normalizedEmail === ADMIN_EMAIL;
-
       const serverLogin = await ApiSync.login(normalizedEmail, pass);
-      if (serverLogin.success && serverLogin.user) {
-        const authedUser: UserProfile = {
-          ...serverLogin.user,
-          role: isTryingAdmin ? 'admin' : 'student',
+
+      if (serverLogin.success && serverLogin.requiresDeviceVerification) {
+        return {
+          success: true,
+          requiresDeviceVerification: true,
+          email: serverLogin.email || normalizedEmail,
+          maskedEmail: serverLogin.maskedEmail,
+          challengeToken: serverLogin.challengeToken,
+          cooldownSeconds: serverLogin.cooldownSeconds || 60,
+          message: serverLogin.message,
         };
-        setSessionNotice(null);
-        localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
-        MockStore.resetSessionForUser(authedUser.email);
-        setUser(authedUser);
+      }
+
+      if (serverLogin.success && serverLogin.user) {
+        await completeAuthenticatedSession(serverLogin.user, normalizedEmail);
         savePassword(normalizedEmail, pass);
-        await syncRemoteUsers();
-        await MockStore.forceSync();
         return { success: true };
       }
 
@@ -261,7 +311,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         !serverLogin.error.includes('Network error') &&
         !serverLogin.error.includes('Failed to fetch')
       ) {
-        return { success: false, error: serverLogin.error };
+        return {
+          success: false,
+          retryAfterSeconds: serverLogin.retryAfterSeconds,
+          error: serverLogin.error,
+        };
       }
 
       return {
@@ -275,8 +329,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const verifyDeviceOtp = async (email: string, otp: string, challengeToken: string) => {
+    setIsLoading(true);
+    try {
+      const normalizedEmail = email.trim().toLowerCase();
+      const res = await ApiSync.verifyDeviceOtp(normalizedEmail, otp, challengeToken);
+      if (res.success && res.user) {
+        await completeAuthenticatedSession(res.user, normalizedEmail);
+        return { success: true, deviceApproved: Boolean(res.deviceApproved) };
+      }
+      return { success: false, error: res.error || 'Could not verify new device code.' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Device verification failed.' };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resendDeviceOtp = async (email: string, challengeToken: string) => {
+    const res = await ApiSync.resendDeviceOtp(email.trim().toLowerCase(), challengeToken);
+    if (!res.success) {
+      return {
+        success: false,
+        retryAfterSeconds: res.retryAfterSeconds,
+        error: res.error || 'Could not resend security code.',
+      };
+    }
+    return { success: true, cooldownSeconds: res.cooldownSeconds || 60 };
+  };
+
   const logout = () => {
-    ApiSync.setAuthToken(null);
+    ApiSync.logoutRemotely().finally(() => {
+      ApiSync.setAuthToken(null);
+    });
     setUser(null);
     localStorage.removeItem('unical_hub_current_user');
     MockStore.clearPersonalDataOnLogout();
@@ -642,6 +727,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearSessionNotice: () => setSessionNotice(null),
         registeredUsers,
         login,
+        verifyDeviceOtp,
+        resendDeviceOtp,
         logout,
         sendRegistrationOtp,
         verifyRegistrationOtp,

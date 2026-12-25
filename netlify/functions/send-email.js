@@ -358,12 +358,23 @@ export async function deliverOtpEmail({
       'We received a request to reset the password for your UNICAL CS HUB student account. Enter the 6-digit recovery code below:';
     badgeText = 'Password Reset';
   } else if (type === 'MATRIC_CHANGE_OTP') {
+    const safeMatric = String(newMatricNumber || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
     subject = `UNICAL CS HUB — Matriculation Number Change Code: ${cleanCode}`;
     title = 'Confirm Matriculation Number Change';
     subtitle = `We received a request to update your matriculation/registration number${
-      newMatricNumber ? ` to <strong>${newMatricNumber}</strong>` : ''
+      safeMatric ? ` to <strong>${safeMatric}</strong>` : ''
     }. Enter this 6-digit verification code in your Profile to confirm the change:`;
     badgeText = 'Matriculation Update';
+  } else if (type === 'DEVICE_VERIFICATION_OTP') {
+    subject = `UNICAL CS HUB — New Device Security Code: ${cleanCode}`;
+    title = 'Approve New Device Sign-In';
+    subtitle =
+      'We noticed a sign-in attempt to your UNICAL CS HUB account from an unfamiliar browser or device. Enter this 6-digit security code to verify and approve the new device (previous sessions will be signed out):';
+    badgeText = 'Device Security';
   } else if (type === 'TEST_EMAIL') {
     subject = `UNICAL CS HUB — Live Email Test Code: ${cleanCode}`;
     title = 'System Diagnostic Test';
@@ -381,7 +392,7 @@ export async function deliverOtpEmail({
     noteText: 'Please keep this email for your reference as an enrolled 100 level student of Computer Science.',
   });
 
-  const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${cleanCode}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— LEGEND (Course Representative)`;
+  const plainText = `UNICAL CS HUB\nDepartment of Computer Science - University of Calabar\n\nHello ${fullName || 'Student'},\n\nYour 6-digit code is: ${cleanCode}\nThis code is valid for 10 minutes.\n\nNever share this code with anyone.\n\n— LEGEND (UNICAL CS HUB)`;
 
   const secrets = await getServerSecrets();
   const isBrevo = (clientApiKey && clientApiKey.startsWith('xkeysib-')) || clientProvider === 'brevo';
@@ -435,6 +446,13 @@ export async function deliverOtpEmail({
       console.warn('[EmailFunction] Resend error:', resendErr.message);
       if (!providerError) providerError = resendErr.message;
     }
+  }
+
+  if (!deliveryResult && process.env.UNICAL_LOCAL_DEV === '1' && !process.env.NETLIFY) {
+    console.log(`\n[LOCAL DEV OTP EMAIL] To: ${to} | Type: ${type} | Code: ${cleanCode}\n`);
+    deliveryResult = { ok: true, provider: 'local-dev-console' };
+    usedProvider = 'local-dev-console';
+    providerError = null;
   }
 
   return {

@@ -596,6 +596,227 @@ async function appendAuditLog(store, adminName, action, details) {
 }
 
 // ============================================================
+// SERVER-SIDE ACTIVITY MONITORING LOGS (ADMIN ONLY)
+// ============================================================
+const LAST_SEEN_THROTTLE_MS = 60 * 1000;
+const DISPLACED_LOG_THROTTLE_MS = 30 * 1000;
+const lastSeenMap = new Map();
+const displacedLogMap = new Map();
+
+function sanitizeActivitySummary(text) {
+  return String(text || '')
+    .replace(/\b\d{6}\b/g, '******')
+    .slice(0, 320);
+}
+
+async function appendActivityLog(
+  store,
+  {
+    type,
+    category = 'SYSTEM',
+    severity = 'info',
+    actorId = '',
+    actorName = 'System',
+    matricNumber = '',
+    actorEmail = '',
+    actorRole = 'student',
+    summary = '',
+  }
+) {
+  try {
+    const logs = await readKey(store, 'private_activity_logs', []);
+    const entry = {
+      id: 'act-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+      type: String(type || 'EVENT').toUpperCase(),
+      category: String(category || 'SYSTEM').toUpperCase(),
+      severity: ['info', 'warning', 'security'].includes(severity) ? severity : 'info',
+      ...(actorId ? { actorId: String(actorId) } : {}),
+      actorName: String(actorName || 'Student').trim() || 'Student',
+      ...(matricNumber ? { matricNumber: String(matricNumber).trim().toUpperCase() } : {}),
+      ...(actorEmail ? { actorEmail: String(actorEmail).trim().toLowerCase() } : {}),
+      actorRole: actorRole === 'admin' ? 'admin' : actorRole === 'public' ? 'public' : 'student',
+      summary: sanitizeActivitySummary(summary),
+      timestamp: new Date().toISOString(),
+    };
+    const next = [entry, ...(Array.isArray(logs) ? logs.slice(0, 999) : [])];
+    await writeKey(store, 'private_activity_logs', next);
+    return entry;
+  } catch (err) {
+    console.warn('[hubDb] Activity log write notice:', err.message);
+    return null;
+  }
+}
+
+export async function getActivityLogsForAdmin({ search = '', category = 'ALL', dateFilter = 'ALL', page = 1, pageSize = 25 } = {}) {
+  const store = await ensureInitialized();
+  const [logsRaw, usersRaw] = await Promise.all([
+    readKey(store, 'private_activity_logs', []),
+    readKey(store, 'users', []),
+  ]);
+  const logs = Array.isArray(logsRaw) ? logsRaw : [];
+  const users = Array.isArray(usersRaw) ? usersRaw : [];
+
+  const now = Date.now();
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayMs = startOfToday.getTime();
+  const dayAgoMs = now - 24 * 60 * 60 * 1000;
+
+  let loginsToday = 0;
+  let failedLoginsToday = 0;
+  let securityAlerts = 0;
+  let noteAccessCount = 0;
+
+  for (const log of logs) {
+    const ts = new Date(log.timestamp).getTime();
+    if (log.category === 'LOGIN' && ts >= todayMs) loginsToday++;
+    if (log.category === 'FAILED_LOGIN' && ts >= todayMs) failedLoginsToday++;
+    if (log.category === 'SECURITY' || log.severity === 'security') securityAlerts++;
+    if (log.category === 'NOTES') noteAccessCount++;
+  }
+
+  const activeStudents24h = users.filter((u) => {
+    if (u.role === 'admin') return false;
+    const lastTs = new Date(u.lastActiveAt || u.lastLoginAt || 0).getTime();
+    return Number.isFinite(lastTs) && lastTs >= dayAgoMs;
+  }).length;
+
+  const summary = {
+    totalEvents: logs.length,
+    loginsToday,
+    failedLoginsToday,
+    securityAlerts,
+    noteAccessCount,
+    activeStudents24h,
+  };
+
+  const normSearch = String(search || '').trim().toLowerCase();
+  const normCat = String(category || 'ALL').trim().toUpperCase();
+  const normDate = String(dateFilter || 'ALL').trim().toUpperCase();
+
+  let minTs = 0;
+  let exactDayPrefix = '';
+  if (normDate === 'TODAY') minTs = todayMs;
+  else if (normDate === '7D') minTs = now - 7 * 24 * 60 * 60 * 1000;
+  else if (normDate === '30D') minTs = now - 30 * 24 * 60 * 60 * 1000;
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(normDate)) exactDayPrefix = normDate;
+
+  const filtered = logs.filter((item) => {
+    if (normCat !== 'ALL' && item.category !== normCat && item.type !== normCat) return false;
+    if (minTs > 0) {
+      const ts = new Date(item.timestamp).getTime();
+      if (!Number.isFinite(ts) || ts < minTs) return false;
+    }
+    if (exactDayPrefix && !String(item.timestamp || '').startsWith(exactDayPrefix)) return false;
+    if (normSearch) {
+      const hay = `${item.actorName || ''} ${item.matricNumber || ''} ${item.actorEmail || ''} ${item.summary || ''} ${item.type || ''}`.toLowerCase();
+      if (!hay.includes(normSearch)) return false;
+    }
+    return true;
+  });
+
+  const safePageSize = Math.max(5, Math.min(100, Number(pageSize) || 25));
+  const totalFiltered = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / safePageSize));
+  const safePage = Math.max(1, Math.min(totalPages, Number(page) || 1));
+  const start = (safePage - 1) * safePageSize;
+
+  return {
+    success: true,
+    logs: filtered.slice(start, start + safePageSize),
+    totalFiltered,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages,
+    summary,
+  };
+}
+
+export async function recordNoteFileAccess(callerUser, fileRecord) {
+  if (!callerUser || !fileRecord) return;
+  const store = await ensureInitialized();
+  const bucket = fileRecord.bucketId || 'academic-materials';
+  if (bucket !== 'academic-materials') return;
+
+  const notes = await readKey(store, 'notes', []);
+  const matched = Array.isArray(notes)
+    ? notes.find(
+        (n) =>
+          (n.fileUrl && n.fileUrl.includes(fileRecord.fileId)) ||
+          (fileRecord.fileName && n.fileName === fileRecord.fileName)
+      )
+    : null;
+
+  await appendActivityLog(store, {
+    type: 'NOTE_ACCESSED',
+    category: 'NOTES',
+    severity: 'info',
+    actorId: callerUser.id,
+    actorName: callerUser.fullName,
+    matricNumber: callerUser.matricNumber,
+    actorEmail: callerUser.email,
+    actorRole: callerUser.role,
+    summary: matched
+      ? `Accessed/downloaded ${matched.courseCode} Lec ${matched.lectureNumber}: "${matched.topic}"`
+      : `Accessed/downloaded academic file "${fileRecord.fileName || fileRecord.fileId}"`,
+  });
+}
+
+function hmacDigestHex(secret, value) {
+  return crypto.createHmac('sha256', String(secret)).update(String(value)).digest('hex');
+}
+
+function hashDeviceIdentifier(secret, deviceId) {
+  const clean = String(deviceId || '').trim();
+  if (!clean) return '';
+  return hmacDigestHex(secret, `device:${clean}`);
+}
+
+function hashOtpSecret(secret, normEmail, otpDigits) {
+  return hmacDigestHex(secret, `otp:${normEmail}:${normalizeOtpDigits(otpDigits)}`);
+}
+
+async function signDeviceChallengeToken(store, normEmail, deviceHash) {
+  const secret = await getSigningSecret(store);
+  const now = Date.now();
+  const payload = {
+    typ: 'DEV_CHALLENGE',
+    email: normEmail,
+    dh: deviceHash,
+    iat: now,
+    exp: now + 15 * 60 * 1000,
+  };
+  const headerB64 = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'CHLG' }));
+  const payloadB64 = base64UrlEncode(JSON.stringify(payload));
+  const data = `${headerB64}.${payloadB64}`;
+  const sig = crypto.createHmac('sha256', secret).update(data).digest();
+  return `${data}.${base64UrlEncode(sig)}`;
+}
+
+async function verifyDeviceChallengeToken(store, rawToken, expectedEmail, expectedDeviceHash) {
+  if (!rawToken || typeof rawToken !== 'string') return false;
+  const parts = rawToken.trim().split('.');
+  if (parts.length !== 3) return false;
+  const secret = await getSigningSecret(store);
+  const [headerB64, payloadB64, sigB64] = parts;
+  const expectedSig = base64UrlEncode(
+    crypto.createHmac('sha256', secret).update(`${headerB64}.${payloadB64}`).digest()
+  );
+  const bufA = Buffer.from(sigB64);
+  const bufB = Buffer.from(expectedSig);
+  if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) return false;
+  try {
+    const payload = JSON.parse(base64UrlDecode(payloadB64));
+    if (!payload || payload.typ !== 'DEV_CHALLENGE') return false;
+    if (!payload.exp || Date.now() > payload.exp) return false;
+    if (payload.email !== expectedEmail || payload.dh !== expectedDeviceHash) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ============================================================
 // CRYPTOGRAPHY: PASSWORD HASHING & HMAC SESSION TOKENS
 // ============================================================
 export function hashPassword(password) {
@@ -637,7 +858,7 @@ function base64UrlDecode(str) {
   return Buffer.from(padded, 'base64').toString('utf8');
 }
 
-export async function signSessionToken(user) {
+export async function signSessionToken(user, sessionId) {
   const store = await ensureInitialized();
   const secret = await getSigningSecret(store);
   const now = Date.now();
@@ -645,6 +866,7 @@ export async function signSessionToken(user) {
     sub: user.id,
     email: user.email.trim().toLowerCase(),
     role: user.email.trim().toLowerCase() === ADMIN_EMAIL ? 'admin' : 'student',
+    ...(sessionId ? { sid: sessionId } : {}),
     iat: now,
     exp: now + TOKEN_TTL_MS,
   };
@@ -687,7 +909,10 @@ export async function verifySessionToken(rawHeaderOrToken) {
     return null;
   }
 
-  const users = await readKey(store, 'users', []);
+  const [users, securityMap] = await Promise.all([
+    readKey(store, 'users', []),
+    readKey(store, 'private_security', {}),
+  ]);
   const normEmail = payload.email.trim().toLowerCase();
   const isAdmin = normEmail === ADMIN_EMAIL;
   let user = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
@@ -698,6 +923,44 @@ export async function verifySessionToken(rawHeaderOrToken) {
 
   if (user.isBanned && !isAdmin) {
     return { banned: true, banReason: user.banReason || 'Account suspended', user: null };
+  }
+
+  const secEntry = securityMap?.[normEmail];
+  if (secEntry && Object.prototype.hasOwnProperty.call(secEntry, 'activeSessionId')) {
+    if (!payload.sid || !secEntry.activeSessionId || payload.sid !== secEntry.activeSessionId) {
+      const isLoggedOut = secEntry.activeSessionId === null;
+      const lastLogged = displacedLogMap.get(normEmail) || 0;
+      if (!isLoggedOut && Date.now() - lastLogged > DISPLACED_LOG_THROTTLE_MS) {
+        displacedLogMap.set(normEmail, Date.now());
+        await appendActivityLog(store, {
+          type: 'SESSION_DISPLACED',
+          category: 'SECURITY',
+          severity: 'security',
+          actorId: user.id,
+          actorName: user.fullName,
+          matricNumber: user.matricNumber,
+          actorEmail: normEmail,
+          actorRole: isAdmin ? 'admin' : 'student',
+          summary: `Blocked access from an invalidated session for ${user.fullName} because another device signed in.`,
+        });
+      }
+      return {
+        banned: false,
+        sessionDisplaced: !isLoggedOut,
+        loggedOut: isLoggedOut,
+        user: null,
+      };
+    }
+  }
+
+  const nowMs = Date.now();
+  const lastWrite = lastSeenMap.get(normEmail) || 0;
+  if (nowMs - lastWrite > LAST_SEEN_THROTTLE_MS) {
+    lastSeenMap.set(normEmail, nowMs);
+    const nextUsers = users.map((u) =>
+      u.email?.trim().toLowerCase() === normEmail ? { ...u, lastActiveAt: new Date(nowMs).toISOString() } : u
+    );
+    writeKey(store, 'users', nextUsers).catch(() => {});
   }
 
   return {
@@ -762,6 +1025,9 @@ function otpStorageMeta(normEmail, type) {
   } else if (type === 'MATRIC_CHANGE_OTP') {
     kind = 'matric';
     legacyKey = `matric_${normEmail}`;
+  } else if (type === 'DEVICE_VERIFICATION_OTP') {
+    kind = 'device';
+    legacyKey = `device_${normEmail}`;
   }
   const blobKey = `private_otp_${kind}_${emailHash}`;
   const supaPath = `otps/${blobKey}.json`;
@@ -779,15 +1045,15 @@ async function readServerOtpRecord(store, normEmail, type) {
   const candidates = [];
 
   const dedicated = await readKey(store, blobKey, null);
-  if (dedicated && dedicated.code) candidates.push(dedicated);
+  if (dedicated && (dedicated.code || dedicated.codeHash)) candidates.push(dedicated);
 
   const legacyMap = await readKey(store, 'private_otps', {});
   const legacyRec = legacyMap?.[legacyKey];
-  if (legacyRec && legacyRec.code) candidates.push(legacyRec);
+  if (legacyRec && (legacyRec.code || legacyRec.codeHash)) candidates.push(legacyRec);
 
   if (candidates.length === 0) {
     const supaRec = await readInternalJsonFromSupabase(supaPath);
-    if (supaRec && supaRec.code) candidates.push(supaRec);
+    if (supaRec && (supaRec.code || supaRec.codeHash)) candidates.push(supaRec);
   }
 
   if (candidates.length === 0) return null;
@@ -831,12 +1097,14 @@ export async function storeServerOtp({ email, code, type, meta }) {
     matricNumber: incomingMatric || existing?.meta?.matricNumber || '',
     ...(meta?.userId ? { userId: meta.userId } : {}),
     ...(meta?.newMatricNumber ? { newMatricNumber: String(meta.newMatricNumber).trim().toUpperCase() } : {}),
+    ...(meta?.deviceHash ? { deviceHash: String(meta.deviceHash) } : {}),
     ...(typeof meta?.attempts === 'number' ? { attempts: meta.attempts } : {}),
   };
 
+  const secret = await getSigningSecret(store);
   const record = {
     email: normEmail,
-    code: cleanCode,
+    codeHash: hashOtpSecret(secret, normEmail, cleanCode),
     expiresAt: Date.now() + OTP_TTL_MS,
     createdAt: Date.now(),
     meta: mergedMeta,
@@ -861,7 +1129,22 @@ export async function storeServerOtp({ email, code, type, meta }) {
   return { success: true };
 }
 
-export async function verifyAndRegisterStudent({ email, otp, password, fullName, matricNumber }) {
+async function incrementServerOtpAttempts(store, normEmail, type, existingRecord, nextAttempts) {
+  const { blobKey, legacyKey, supaPath } = otpStorageMeta(normEmail, type);
+  const updated = {
+    ...existingRecord,
+    meta: { ...(existingRecord.meta || {}), attempts: nextAttempts },
+  };
+  await writeKey(store, blobKey, updated);
+  try {
+    const legacyMap = await readKey(store, 'private_otps', {});
+    legacyMap[legacyKey] = updated;
+    await writeKey(store, 'private_otps', legacyMap);
+  } catch {}
+  await writeInternalJsonToSupabase(supaPath, updated).catch(() => {});
+}
+
+export async function verifyAndRegisterStudent({ email, otp, password, fullName, matricNumber, deviceId }) {
   const store = await ensureInitialized();
   const normEmail = String(email || '').trim().toLowerCase();
   if (!normEmail || !password || String(password).length < 6) {
@@ -883,7 +1166,11 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
   if (Date.now() > otpRecord.expiresAt) {
     return { status: 400, error: 'The 6-digit verification code has expired. Please request a new one.' };
   }
-  if (normalizeOtpDigits(otpRecord.code) !== cleanOtp) {
+  const regSecret = await getSigningSecret(store);
+  const regMatches = otpRecord.codeHash
+    ? otpRecord.codeHash === hashOtpSecret(regSecret, normEmail, cleanOtp)
+    : normalizeOtpDigits(otpRecord.code) === cleanOtp;
+  if (!regMatches) {
     return { status: 400, error: 'Invalid verification code. Please check your email and try again.' };
   }
 
@@ -918,6 +1205,7 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
     paymentStatus: 'UNPAID',
     createdAt: new Date().toISOString(),
     lastLoginAt: new Date().toISOString(),
+    lastActiveAt: new Date().toISOString(),
     loginCount: 1,
   };
 
@@ -930,12 +1218,44 @@ export async function verifyAndRegisterStudent({ email, otp, password, fullName,
 
   await deleteServerOtpRecord(store, normEmail, 'REGISTRATION_OTP');
 
+  const secret = await getSigningSecret(store);
+  const sessionId = crypto.randomBytes(24).toString('hex');
+  const deviceHash = deviceId ? hashDeviceIdentifier(secret, deviceId) : null;
+  const securityMap = await readKey(store, 'private_security', {});
+  securityMap[normEmail] = {
+    activeSessionId: sessionId,
+    sessionUpdatedAt: Date.now(),
+    approvedDeviceHash: deviceHash,
+    deviceApprovedAt: deviceHash ? Date.now() : null,
+    deviceOtpTimestamps: [],
+  };
+  await writeKey(store, 'private_security', securityMap);
+
+  await appendActivityLog(store, {
+    type: 'USER_REGISTER',
+    category: 'REGISTRATION',
+    severity: 'info',
+    actorId: newUser.id,
+    actorName: newUser.fullName,
+    matricNumber: newUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: 'student',
+    summary: `New student registered: ${newUser.fullName} (${newUser.matricNumber})`,
+  });
+
   const meta = await bumpVersion(store);
-  const token = await signSessionToken(newUser);
+  const token = await signSessionToken(newUser, sessionId);
   return { status: 200, user: newUser, token, meta };
 }
 
-export async function loginUser({ email, password }) {
+function maskEmailAddress(email) {
+  const [local, domain] = String(email || '').split('@');
+  if (!domain) return email;
+  const prefix = local.length <= 2 ? local[0] || '*' : local.slice(0, 2);
+  return `${prefix}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+}
+
+export async function loginUser({ email, password, deviceId }) {
   const store = await ensureInitialized();
   const normEmail = String(email || '').trim().toLowerCase();
   const passStr = String(password || '');
@@ -954,10 +1274,30 @@ export async function loginUser({ email, password }) {
   }
 
   if (!target) {
+    await appendActivityLog(store, {
+      type: 'FAILED_LOGIN',
+      category: 'FAILED_LOGIN',
+      severity: 'warning',
+      actorName: normEmail,
+      actorEmail: normEmail,
+      actorRole: 'public',
+      summary: `Failed login attempt for unregistered email (${normEmail}).`,
+    });
     return { status: 404, error: 'No student account found with this email. Please register first.' };
   }
 
   if (target.isBanned && !isAdminEmail) {
+    await appendActivityLog(store, {
+      type: 'FAILED_LOGIN',
+      category: 'FAILED_LOGIN',
+      severity: 'security',
+      actorId: target.id,
+      actorName: target.fullName,
+      matricNumber: target.matricNumber,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      summary: `Blocked login attempt for suspended account: ${target.fullName} (${target.matricNumber}).`,
+    });
     return {
       status: 403,
       error: `Your student account has been suspended by the Course Representative${
@@ -973,15 +1313,44 @@ export async function loginUser({ email, password }) {
     const envAdminPass = process.env.ADMIN_PASSWORD;
     if (envAdminPass) {
       if (passStr !== envAdminPass) {
+        await appendActivityLog(store, {
+          type: 'FAILED_LOGIN',
+          category: 'FAILED_LOGIN',
+          severity: 'security',
+          actorId: target.id,
+          actorName: target.fullName,
+          actorEmail: normEmail,
+          actorRole: 'admin',
+          summary: 'Failed administrator login attempt (incorrect password).',
+        });
         return { status: 401, error: 'Incorrect administrator password.' };
       }
     } else if (authEntry) {
       if (!verifyPasswordHash(passStr, authEntry)) {
+        await appendActivityLog(store, {
+          type: 'FAILED_LOGIN',
+          category: 'FAILED_LOGIN',
+          severity: 'security',
+          actorId: target.id,
+          actorName: target.fullName,
+          actorEmail: normEmail,
+          actorRole: 'admin',
+          summary: 'Failed administrator login attempt (incorrect password).',
+        });
         return { status: 401, error: 'Incorrect administrator password.' };
       }
     } else {
-      // Legacy bootstrap before admin sets custom server password: accept documented default 'admin123'
       if (passStr !== 'admin123') {
+        await appendActivityLog(store, {
+          type: 'FAILED_LOGIN',
+          category: 'FAILED_LOGIN',
+          severity: 'security',
+          actorId: target.id,
+          actorName: target.fullName,
+          actorEmail: normEmail,
+          actorRole: 'admin',
+          summary: 'Failed administrator login attempt (incorrect password).',
+        });
         return {
           status: 401,
           error: 'Incorrect administrator password. Use your password or reset via "Forgot password?" OTP.',
@@ -991,10 +1360,20 @@ export async function loginUser({ email, password }) {
   } else {
     if (authEntry) {
       if (!verifyPasswordHash(passStr, authEntry)) {
+        await appendActivityLog(store, {
+          type: 'FAILED_LOGIN',
+          category: 'FAILED_LOGIN',
+          severity: 'warning',
+          actorId: target.id,
+          actorName: target.fullName,
+          matricNumber: target.matricNumber,
+          actorEmail: normEmail,
+          actorRole: 'student',
+          summary: `Failed login attempt (wrong password) for ${target.fullName} (${target.matricNumber}).`,
+        });
         return { status: 401, error: 'Incorrect password. Please try again.' };
       }
     } else {
-      // Legacy student migrated from local-only storage before server auth: bind password on first verified login
       if (passStr.length < 4) {
         return { status: 401, error: 'Incorrect password. Please try again.' };
       }
@@ -1003,19 +1382,397 @@ export async function loginUser({ email, password }) {
     }
   }
 
+  const secret = await getSigningSecret(store);
+  const securityMap = await readKey(store, 'private_security', {});
+  const secEntry = securityMap[normEmail] || {};
+  const incomingDeviceHash = deviceId ? hashDeviceIdentifier(secret, deviceId) : '';
+
+  if (!isAdminEmail && secEntry.approvedDeviceHash && incomingDeviceHash !== secEntry.approvedDeviceHash) {
+    if (!target.isEmailVerified) {
+      return {
+        status: 403,
+        error: 'Your registered email must be verified before approving a new device.',
+      };
+    }
+
+    if (!incomingDeviceHash) {
+      return {
+        status: 400,
+        error: 'Browser device identifier missing. Please enable storage and reload before signing in.',
+      };
+    }
+
+    const nowMs = Date.now();
+    const recentRequests = (Array.isArray(secEntry.deviceOtpTimestamps) ? secEntry.deviceOtpTimestamps : []).filter(
+      (ts) => nowMs - ts < 15 * 60 * 1000
+    );
+    const cooldownMs = 60 * 1000;
+    const latestReqTs = recentRequests[0] || 0;
+    if (latestReqTs && nowMs - latestReqTs < cooldownMs) {
+      const waitSec = Math.max(1, Math.ceil((cooldownMs - (nowMs - latestReqTs)) / 1000));
+      return {
+        status: 429,
+        retryAfterSeconds: waitSec,
+        error: `Please wait ${waitSec}s before requesting another device verification code.`,
+      };
+    }
+    if (recentRequests.length >= 5) {
+      await appendActivityLog(store, {
+        type: 'DEVICE_OTP_RATE_LIMIT',
+        category: 'SECURITY',
+        severity: 'security',
+        actorId: target.id,
+        actorName: target.fullName,
+        matricNumber: target.matricNumber,
+        actorEmail: normEmail,
+        actorRole: 'student',
+        summary: `Rate-limited new device OTP requests for ${target.fullName} (${target.matricNumber}).`,
+      });
+      return {
+        status: 429,
+        error: 'Too many new-device verification requests. Please wait 15 minutes and try again.',
+      };
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    await storeServerOtp({
+      email: normEmail,
+      code: otpCode,
+      type: 'DEVICE_VERIFICATION_OTP',
+      meta: {
+        fullName: target.fullName,
+        matricNumber: target.matricNumber,
+        userId: target.id,
+        deviceHash: incomingDeviceHash,
+        attempts: 0,
+      },
+    });
+
+    securityMap[normEmail] = {
+      ...secEntry,
+      deviceOtpTimestamps: [nowMs, ...recentRequests.slice(0, 9)],
+    };
+    await writeKey(store, 'private_security', securityMap);
+
+    const challengeToken = await signDeviceChallengeToken(store, normEmail, incomingDeviceHash);
+    await appendActivityLog(store, {
+      type: 'NEW_DEVICE_LOGIN_ATTEMPT',
+      category: 'SECURITY',
+      severity: 'security',
+      actorId: target.id,
+      actorName: target.fullName,
+      matricNumber: target.matricNumber,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      summary: `New device login attempt detected for ${target.fullName} (${target.matricNumber}); email OTP requested.`,
+    });
+
+    return {
+      status: 200,
+      requiresDeviceVerification: true,
+      email: normEmail,
+      maskedEmail: maskEmailAddress(normEmail),
+      fullName: target.fullName,
+      challengeToken,
+      otpCode,
+      cooldownSeconds: 60,
+      message: `Unfamiliar device detected. Enter the 6-digit security code sent to ${maskEmailAddress(normEmail)}.`,
+    };
+  }
+
+  const hadActiveSession = Boolean(secEntry.activeSessionId);
+  const sessionId = crypto.randomBytes(24).toString('hex');
+  const resolvedDeviceHash = secEntry.approvedDeviceHash || incomingDeviceHash || null;
+
+  securityMap[normEmail] = {
+    ...secEntry,
+    activeSessionId: sessionId,
+    sessionUpdatedAt: Date.now(),
+    approvedDeviceHash: resolvedDeviceHash,
+    deviceApprovedAt: secEntry.deviceApprovedAt || (resolvedDeviceHash ? Date.now() : null),
+  };
+  await writeKey(store, 'private_security', securityMap);
+
+  const nowIso = new Date().toISOString();
   const updatedUser = {
     ...target,
     role: isAdminEmail ? 'admin' : 'student',
-    lastLoginAt: new Date().toISOString(),
+    lastLoginAt: nowIso,
+    lastActiveAt: nowIso,
     loginCount: (target.loginCount || 0) + 1,
   };
 
   users = users.map((u) => (u.email?.trim().toLowerCase() === normEmail ? updatedUser : u));
   await writeKey(store, 'users', users);
+
+  if (hadActiveSession && !isAdminEmail) {
+    await appendActivityLog(store, {
+      type: 'SESSION_REPLACED',
+      category: 'SECURITY',
+      severity: 'security',
+      actorId: updatedUser.id,
+      actorName: updatedUser.fullName,
+      matricNumber: updatedUser.matricNumber,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      summary: `New login replaced a previously active session for ${updatedUser.fullName} (${updatedUser.matricNumber}).`,
+    });
+  }
+
+  await appendActivityLog(store, {
+    type: isAdminEmail ? 'ADMIN_LOGIN' : 'USER_LOGIN',
+    category: 'LOGIN',
+    severity: 'info',
+    actorId: updatedUser.id,
+    actorName: updatedUser.fullName,
+    matricNumber: updatedUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: isAdminEmail ? 'admin' : 'student',
+    summary: `${updatedUser.fullName} signed in${updatedUser.matricNumber ? ` (${updatedUser.matricNumber})` : ''}.`,
+  });
+
   const meta = await bumpVersion(store);
-  const token = await signSessionToken(updatedUser);
+  const token = await signSessionToken(updatedUser, sessionId);
 
   return { status: 200, user: updatedUser, token, meta };
+}
+
+export async function clearDeviceVerificationOtp(email) {
+  const store = await ensureInitialized();
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (normEmail) {
+    await deleteServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
+  }
+}
+
+export async function verifyNewDeviceOtp({ email, otp, deviceId, challengeToken }) {
+  const store = await ensureInitialized();
+  const normEmail = String(email || '').trim().toLowerCase();
+  const cleanOtp = normalizeOtpDigits(otp);
+  if (!normEmail || !cleanOtp || cleanOtp.length !== 6) {
+    return { status: 400, error: 'Please enter the complete 6-digit security code.' };
+  }
+
+  const secret = await getSigningSecret(store);
+  const incomingDeviceHash = hashDeviceIdentifier(secret, deviceId);
+  if (!incomingDeviceHash) {
+    return { status: 400, error: 'Device identifier is required.' };
+  }
+
+  const challengeValid = await verifyDeviceChallengeToken(store, challengeToken, normEmail, incomingDeviceHash);
+  if (!challengeValid) {
+    return { status: 401, error: 'Device verification session expired or invalid. Please sign in again.' };
+  }
+
+  let users = await readKey(store, 'users', []);
+  const target = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
+  if (!target) {
+    return { status: 404, error: 'Student account not found.' };
+  }
+  if (target.isBanned && normEmail !== ADMIN_EMAIL) {
+    return { status: 403, error: 'Your account has been suspended.' };
+  }
+
+  const otpRecord = await readServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
+  if (!otpRecord || (!otpRecord.codeHash && !otpRecord.code)) {
+    return { status: 400, error: 'No active device verification code found. Please request a new code.' };
+  }
+  if (otpRecord.expiresAt && Date.now() > otpRecord.expiresAt) {
+    await deleteServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
+    return { status: 400, error: 'Device verification code has expired. Please request a new code.' };
+  }
+  if (otpRecord.meta?.deviceHash && otpRecord.meta.deviceHash !== incomingDeviceHash) {
+    return { status: 400, error: 'Verification code belongs to a different browser/device.' };
+  }
+
+  const expectedHash = hashOtpSecret(secret, normEmail, cleanOtp);
+  const hashMatches = otpRecord.codeHash
+    ? otpRecord.codeHash === expectedHash
+    : normalizeOtpDigits(otpRecord.code) === cleanOtp;
+
+  if (!hashMatches) {
+    const attempts = Number(otpRecord.meta?.attempts || 0) + 1;
+    await appendActivityLog(store, {
+      type: 'DEVICE_OTP_FAILED',
+      category: 'SECURITY',
+      severity: 'security',
+      actorId: target.id,
+      actorName: target.fullName,
+      matricNumber: target.matricNumber,
+      actorEmail: normEmail,
+      actorRole: 'student',
+      summary: `Incorrect new-device OTP entered for ${target.fullName} (${target.matricNumber}). Attempt ${attempts}/5.`,
+    });
+
+    if (attempts >= 5) {
+      await deleteServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
+      return {
+        status: 400,
+        error: 'Too many invalid verification attempts. Please sign in again to request a new code.',
+      };
+    }
+
+    await incrementServerOtpAttempts(store, normEmail, 'DEVICE_VERIFICATION_OTP', otpRecord, attempts);
+    return {
+      status: 400,
+      error: `Incorrect security code (${5 - attempts} attempt${5 - attempts === 1 ? '' : 's'} remaining).`,
+    };
+  }
+
+  const securityMap = await readKey(store, 'private_security', {});
+  const secEntry = securityMap[normEmail] || {};
+  const hadActiveSession = Boolean(secEntry.activeSessionId);
+  const sessionId = crypto.randomBytes(24).toString('hex');
+
+  securityMap[normEmail] = {
+    ...secEntry,
+    activeSessionId: sessionId,
+    sessionUpdatedAt: Date.now(),
+    approvedDeviceHash: incomingDeviceHash,
+    deviceApprovedAt: Date.now(),
+  };
+  await writeKey(store, 'private_security', securityMap);
+  await deleteServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
+
+  const nowIso = new Date().toISOString();
+  const updatedUser = {
+    ...target,
+    role: normEmail === ADMIN_EMAIL ? 'admin' : 'student',
+    lastLoginAt: nowIso,
+    lastActiveAt: nowIso,
+    loginCount: (target.loginCount || 0) + 1,
+  };
+  users = users.map((u) => (u.email?.trim().toLowerCase() === normEmail ? updatedUser : u));
+  await writeKey(store, 'users', users);
+
+  await appendActivityLog(store, {
+    type: 'NEW_DEVICE_APPROVED',
+    category: 'SECURITY',
+    severity: 'security',
+    actorId: updatedUser.id,
+    actorName: updatedUser.fullName,
+    matricNumber: updatedUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: updatedUser.role,
+    summary: hadActiveSession
+      ? `Approved new device via OTP for ${updatedUser.fullName} (${updatedUser.matricNumber}) and ended previous device session.`
+      : `Approved new device via OTP for ${updatedUser.fullName} (${updatedUser.matricNumber}).`,
+  });
+
+  await appendActivityLog(store, {
+    type: 'USER_LOGIN',
+    category: 'LOGIN',
+    severity: 'info',
+    actorId: updatedUser.id,
+    actorName: updatedUser.fullName,
+    matricNumber: updatedUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: updatedUser.role,
+    summary: `${updatedUser.fullName} signed in on newly verified device.`,
+  });
+
+  const meta = await bumpVersion(store);
+  const token = await signSessionToken(updatedUser, sessionId);
+  return {
+    status: 200,
+    success: true,
+    deviceApproved: true,
+    user: updatedUser,
+    token,
+    meta,
+  };
+}
+
+export async function resendNewDeviceOtp({ email, deviceId, challengeToken }) {
+  const store = await ensureInitialized();
+  const normEmail = String(email || '').trim().toLowerCase();
+  const secret = await getSigningSecret(store);
+  const incomingDeviceHash = hashDeviceIdentifier(secret, deviceId);
+  if (!normEmail || !incomingDeviceHash) {
+    return { status: 400, error: 'Email and device identifier are required.' };
+  }
+
+  const valid = await verifyDeviceChallengeToken(store, challengeToken, normEmail, incomingDeviceHash);
+  if (!valid) {
+    return { status: 401, error: 'Device challenge expired. Please sign in again.' };
+  }
+
+  const users = await readKey(store, 'users', []);
+  const target = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
+  if (!target || !target.isEmailVerified) {
+    return { status: 404, error: 'Verified student account not found.' };
+  }
+
+  const securityMap = await readKey(store, 'private_security', {});
+  const secEntry = securityMap[normEmail] || {};
+  const nowMs = Date.now();
+  const recent = (Array.isArray(secEntry.deviceOtpTimestamps) ? secEntry.deviceOtpTimestamps : []).filter(
+    (ts) => nowMs - ts < 15 * 60 * 1000
+  );
+  if (recent[0] && nowMs - recent[0] < 60 * 1000) {
+    const waitSec = Math.max(1, Math.ceil((60 * 1000 - (nowMs - recent[0])) / 1000));
+    return { status: 429, retryAfterSeconds: waitSec, error: `Please wait ${waitSec}s before resending code.` };
+  }
+  if (recent.length >= 5) {
+    return { status: 429, error: 'Too many OTP resend attempts. Please wait 15 minutes.' };
+  }
+
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  await storeServerOtp({
+    email: normEmail,
+    code: otpCode,
+    type: 'DEVICE_VERIFICATION_OTP',
+    meta: {
+      fullName: target.fullName,
+      matricNumber: target.matricNumber,
+      userId: target.id,
+      deviceHash: incomingDeviceHash,
+      attempts: 0,
+    },
+  });
+
+  securityMap[normEmail] = {
+    ...secEntry,
+    deviceOtpTimestamps: [nowMs, ...recent.slice(0, 9)],
+  };
+  await writeKey(store, 'private_security', securityMap);
+
+  return {
+    status: 200,
+    success: true,
+    email: normEmail,
+    fullName: target.fullName,
+    otpCode,
+    cooldownSeconds: 60,
+  };
+}
+
+export async function logoutUserSession(callerUser) {
+  if (!callerUser?.email) return { success: true };
+  const store = await ensureInitialized();
+  const normEmail = callerUser.email.trim().toLowerCase();
+  const securityMap = await readKey(store, 'private_security', {});
+  const existing = securityMap[normEmail] || {};
+  securityMap[normEmail] = {
+    ...existing,
+    activeSessionId: null,
+    sessionUpdatedAt: Date.now(),
+  };
+  await writeKey(store, 'private_security', securityMap);
+
+  await appendActivityLog(store, {
+    type: 'USER_LOGOUT',
+    category: 'LOGOUT',
+    severity: 'info',
+    actorId: callerUser.id,
+    actorName: callerUser.fullName,
+    matricNumber: callerUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: callerUser.role,
+    summary: `${callerUser.fullName} signed out.`,
+  });
+
+  return { success: true };
 }
 
 export async function resetPasswordWithServerOtp({ email, otp, newPassword }) {
@@ -1043,15 +1800,64 @@ export async function resetPasswordWithServerOtp({ email, otp, newPassword }) {
   if (Date.now() > rec.expiresAt) {
     return { status: 400, error: 'The 6-digit recovery code has expired. Please request a new one.' };
   }
-  if (normalizeOtpDigits(rec.code) !== cleanOtp) {
-    return { status: 400, error: 'Incorrect recovery code. Please check your email and try again.' };
+  const resetSecret = await getSigningSecret(store);
+  const resetMatches = rec.codeHash
+    ? rec.codeHash === hashOtpSecret(resetSecret, normEmail, cleanOtp)
+    : normalizeOtpDigits(rec.code) === cleanOtp;
+  if (!resetMatches) {
+    const attempts = Number(rec.meta?.attempts || 0) + 1;
+    await appendActivityLog(store, {
+      type: 'PASSWORD_RESET_OTP_FAILED',
+      category: 'SECURITY',
+      severity: 'security',
+      actorId: target.id,
+      actorName: target.fullName,
+      matricNumber: target.matricNumber,
+      actorEmail: normEmail,
+      actorRole: target.role || 'student',
+      summary: `Incorrect password recovery OTP entered for ${target.fullName}. Attempt ${attempts}/5.`,
+    });
+    if (attempts >= 5) {
+      await deleteServerOtpRecord(store, normEmail, 'PASSWORD_RESET_OTP');
+      return {
+        status: 400,
+        error: 'Too many invalid recovery attempts. Code invalidated — please request a new one.',
+      };
+    }
+    await incrementServerOtpAttempts(store, normEmail, 'PASSWORD_RESET_OTP', rec, attempts);
+    return {
+      status: 400,
+      error: `Incorrect recovery code (${5 - attempts} attempt${5 - attempts === 1 ? '' : 's'} remaining).`,
+    };
   }
 
   const authMap = await readKey(store, 'private_auth', {});
   authMap[normEmail] = hashPassword(newPassword);
   await writeKey(store, 'private_auth', authMap);
 
+  // Invalidate any prior active session so a compromised session cannot persist after password reset
+  const securityMap = await readKey(store, 'private_security', {});
+  if (securityMap[normEmail]) {
+    securityMap[normEmail] = {
+      ...securityMap[normEmail],
+      activeSessionId: null,
+      sessionUpdatedAt: Date.now(),
+    };
+    await writeKey(store, 'private_security', securityMap);
+  }
+
   await deleteServerOtpRecord(store, normEmail, 'PASSWORD_RESET_OTP');
+  await appendActivityLog(store, {
+    type: 'PASSWORD_RESET',
+    category: 'SECURITY',
+    severity: 'warning',
+    actorId: target.id,
+    actorName: target.fullName,
+    matricNumber: target.matricNumber,
+    actorEmail: normEmail,
+    actorRole: target.role || 'student',
+    summary: `${target.fullName} reset their account password via verified email OTP.`,
+  });
 
   return { status: 200, success: true };
 }
@@ -1078,6 +1884,17 @@ export async function changeUserPassword(callerUser, { currentPassword, newPassw
 
   authMap[normEmail] = hashPassword(newPassword);
   await writeKey(store, 'private_auth', authMap);
+  await appendActivityLog(store, {
+    type: 'PASSWORD_CHANGED',
+    category: 'SECURITY',
+    severity: 'info',
+    actorId: callerUser.id,
+    actorName: callerUser.fullName,
+    matricNumber: callerUser.matricNumber,
+    actorEmail: normEmail,
+    actorRole: callerUser.role || 'student',
+    summary: `${callerUser.fullName} changed their account password.`,
+  });
   return { status: 200, success: true };
 }
 
@@ -2304,6 +3121,17 @@ export async function submitPaymentRecord(input, callerUser) {
         : u
     );
     await writeKey(store, 'users', nextUsers);
+    await appendActivityLog(store, {
+      type: 'PAYMENT_SUBMITTED',
+      category: 'PAYMENTS',
+      severity: 'info',
+      actorId: callerUser.id,
+      actorName: callerUser.fullName,
+      matricNumber: callerUser.matricNumber,
+      actorEmail: callerUser.email,
+      actorRole: callerUser.role,
+      summary: `${callerUser.fullName} submitted ₦1,000 ${record.bankName} proof (Ref: ${record.transactionReference}).`,
+    });
     const meta = await bumpVersion(store);
     return { success: true, record, meta };
   } catch (err) {
@@ -2350,6 +3178,17 @@ export async function updatePaymentStatusRecord({ id, status, rejectionReason },
     status === 'APPROVED' ? 'APPROVE_PAYMENT' : 'REJECT_PAYMENT',
     `${status} payment for ${matchedPayment.studentName} (${matchedPayment.matricNumber})`
   );
+  await appendActivityLog(store, {
+    type: status === 'APPROVED' ? 'PAYMENT_VERIFIED' : 'PAYMENT_REJECTED',
+    category: 'PAYMENTS',
+    severity: status === 'APPROVED' ? 'info' : 'warning',
+    actorId: matchedPayment.studentId,
+    actorName: matchedPayment.studentName,
+    matricNumber: matchedPayment.matricNumber,
+    actorEmail: matchedPayment.studentEmail,
+    actorRole: 'student',
+    summary: `${adminUser?.fullName || 'LEGEND'} marked ₦1,000 payment as ${status} for ${matchedPayment.studentName} (${matchedPayment.matricNumber}).`,
+  });
   const meta = await bumpVersion(store);
   return { success: true, record: matchedPayment, meta };
 }
@@ -2487,7 +3326,7 @@ export async function confirmMatricChangeRecord(data, callerUser) {
 
   const normEmail = callerUser.email.trim().toLowerCase();
   const otpRecord = await readServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
-  if (!otpRecord || !otpRecord.code) {
+  if (!otpRecord || (!otpRecord.codeHash && !otpRecord.code)) {
     return { success: false, error: 'No active verification code found. Please request a new code.' };
   }
 
@@ -2501,10 +3340,14 @@ export async function confirmMatricChangeRecord(data, callerUser) {
   }
 
   const submittedCode = normalizeOtpDigits(data?.otp);
-  const expectedCode = normalizeOtpDigits(otpRecord.code);
   const attempts = Number(otpRecord.meta?.attempts || 0);
 
-  if (!submittedCode || submittedCode !== expectedCode) {
+  const submittedHash = hashOtpSecret(await getSigningSecret(store), normEmail, submittedCode);
+  const matricCodeMatches = otpRecord.codeHash
+    ? otpRecord.codeHash === submittedHash
+    : normalizeOtpDigits(otpRecord.code) === submittedCode;
+
+  if (!submittedCode || !matricCodeMatches) {
     const nextAttempts = attempts + 1;
     if (nextAttempts >= 5) {
       await deleteServerOtpRecord(store, normEmail, 'MATRIC_CHANGE_OTP');
@@ -2513,15 +3356,7 @@ export async function confirmMatricChangeRecord(data, callerUser) {
         error: 'Too many invalid attempts. Verification code invalidated — please request a new one.',
       };
     }
-    await storeServerOtp({
-      email: normEmail,
-      code: otpRecord.code,
-      type: 'MATRIC_CHANGE_OTP',
-      meta: {
-        ...otpRecord.meta,
-        attempts: nextAttempts,
-      },
-    });
+    await incrementServerOtpAttempts(store, normEmail, 'MATRIC_CHANGE_OTP', otpRecord, nextAttempts);
     return {
       success: false,
       error: `Invalid verification code (${5 - nextAttempts} attempt${5 - nextAttempts === 1 ? '' : 's'} remaining).`,
@@ -2617,6 +3452,17 @@ export async function confirmMatricChangeRecord(data, callerUser) {
     'MATRIC_NUMBER_CHANGED',
     `${updatedUser.fullName} updated matric number from ${previousMatric || 'N/A'} to ${targetMatric}`
   );
+  await appendActivityLog(store, {
+    type: 'MATRIC_CHANGE',
+    category: 'MATRIC',
+    severity: 'security',
+    actorId: updatedUser.id,
+    actorName: updatedUser.fullName,
+    matricNumber: targetMatric,
+    actorEmail: normEmail,
+    actorRole: updatedUser.role,
+    summary: `${updatedUser.fullName} changed matriculation number from ${previousMatric || 'N/A'} to ${targetMatric} via OTP.`,
+  });
 
   const meta = await bumpVersion(store);
   const { passwordHash: _ph, ...safeRecord } = updatedUser;
@@ -2670,6 +3516,17 @@ export async function updateOwnProfileRecord(updates, callerUser) {
   }
   try {
     await writeKey(store, 'users', nextUsers);
+    await appendActivityLog(store, {
+      type: 'PROFILE_UPDATE',
+      category: 'PROFILE',
+      severity: 'info',
+      actorId: updated.id,
+      actorName: updated.fullName,
+      matricNumber: updated.matricNumber,
+      actorEmail: updated.email,
+      actorRole: updated.role,
+      summary: `${updated.fullName} updated profile settings${updates.avatarBase64 || updates.avatarUrl === '' ? ' (including photo)' : ''}.`,
+    });
     const meta = await bumpVersion(store);
     return { success: true, record: updated, meta };
   } catch (err) {

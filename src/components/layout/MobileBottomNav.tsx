@@ -16,6 +16,7 @@ import {
   HelpCircle,
   User,
   ChevronRight,
+  Code2,
 } from 'lucide-react';
 
 interface Props {
@@ -28,7 +29,7 @@ export const MobileBottomNav: React.FC<Props> = ({ activeTab, setActiveTab, onOp
   const { user, isAdmin } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
   const isNotesLocked = user?.role === 'student' && user?.paymentStatus !== 'APPROVED';
-  const secondaryTabs = ['gpa', 'venues', 'payment', 'complaints', 'profile', 'admin'];
+  const secondaryTabs = ['gpa', 'venues', 'payment', 'complaints', 'profile', 'creator', 'admin'];
   const isMoreActive = secondaryTabs.includes(activeTab);
 
   const navigateFromSheet = (tab: string) => {
@@ -42,6 +43,7 @@ export const MobileBottomNav: React.FC<Props> = ({ activeTab, setActiveTab, onOp
     { id: 'payment', label: '₦1,000 Dues & Access', desc: 'Submit or check OPay verification', icon: CreditCard },
     { id: 'complaints', label: 'Helpdesk & Tickets', desc: 'Report issues or ask the Course Rep', icon: HelpCircle },
     { id: 'profile', label: 'Settings & Profile', desc: 'Matric number, avatar & theme', icon: User },
+    { id: 'creator', label: 'About the Creator', desc: 'Meet LEGEND, builder of UNICAL CS HUB', icon: Code2 },
   ];
 
   return (

@@ -70,24 +70,26 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent, onBackT
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-14 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
-      <button
-        type="button"
-        onClick={onBackToHome}
-        className="fixed top-4 left-4 z-20 min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/85 dark:bg-[#0F1D32]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-sm text-navy-900 dark:text-slate-100 hover:text-royal-600 dark:hover:text-royal-300 text-xs font-bold tracking-wide transition ios-press"
-      >
-        <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
-        <span>BACK TO HOMEPAGE</span>
-      </button>
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-6 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+      <div className="w-full max-w-md mx-auto flex items-center justify-between gap-2 mb-6">
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/90 dark:bg-[#0F1D32]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-sm text-navy-900 dark:text-slate-100 hover:text-royal-600 dark:hover:text-royal-300 text-xs font-bold tracking-wide transition ios-press whitespace-nowrap"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>BACK TO HOMEPAGE</span>
+        </button>
 
-      <button
-        type="button"
-        onClick={toggleTheme}
-        aria-label="Toggle appearance"
-        className="fixed top-4 right-4 z-20 w-10 h-10 rounded-full bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-black/5 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center ios-press"
-      >
-        {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-      </button>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle appearance"
+          className="w-10 h-10 rounded-full bg-white/90 dark:bg-slate-800/80 backdrop-blur-md border border-slate-200/80 dark:border-white/10 shadow-sm text-slate-700 dark:text-slate-200 flex items-center justify-center flex-shrink-0 ios-press"
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
+      </div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <div className="w-16 h-16 rounded-[22px] bg-gradient-to-br from-navy-900 to-royal-600 flex items-center justify-center text-white mx-auto shadow-ios border border-white/15">
@@ -102,7 +104,7 @@ export const RegisterPage: React.FC<Props> = ({ onLoginClick, onOtpSent, onBackT
       </div>
 
       <div className="mt-6 sm:mt-7 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="ios-surface py-6 px-4 sm:py-7 sm:px-9">
+        <div className="ios-surface p-5 sm:p-8">
           {error && (
             <div className="mb-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs p-3.5 rounded-2xl flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />

@@ -13,7 +13,6 @@ import {
   User,
   Shield,
   GraduationCap,
-  Sparkles,
   ChevronDown,
   CheckCheck,
   Sun,
@@ -240,7 +239,6 @@ export const Navbar: React.FC<Props> = ({ setActiveTab, onOpenAi }) => {
             >
               <Bot className="w-4 h-4 text-white" />
               <span className="hidden sm:inline">AI Copilot</span>
-              <Sparkles className="w-3 h-3 text-amber-300" />
             </button>
           )}
 

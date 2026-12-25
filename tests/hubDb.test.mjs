@@ -202,3 +202,229 @@ test('assignment CRUD and support ticket submission/reply work cleanly', async (
   assert.equal(replied.success, true);
   assert.equal(replied.record.responses.length, 1);
 });
+
+test('single active session displacement, bound device OTP approval/rejection, and logout work securely', async () => {
+  const email = 'security-test@unical.edu.ng';
+  const password = 'StrongPassword99!';
+  const deviceA = 'dev-aaaa-1111-device-a';
+  const deviceB = 'dev-bbbb-2222-device-b';
+
+  await hubDb.storeServerOtp({
+    email,
+    code: '112233',
+    type: 'REGISTRATION_OTP',
+    meta: { fullName: 'Grace Hopper', matricNumber: '24/095144777' },
+  });
+
+  // Register on Device A
+  const regRes = await hubDb.verifyAndRegisterStudent({
+    email,
+    otp: '112233',
+    password,
+    fullName: 'Grace Hopper',
+    matricNumber: '24/095144777',
+    deviceId: deviceA,
+  });
+  assert.equal(regRes.user.email, email);
+  assert.ok(regRes.token);
+
+  // Device A session is valid
+  const verifyA1 = await hubDb.verifySessionToken(regRes.token);
+  assert.equal(verifyA1.user.email, email);
+  assert.notEqual(verifyA1.sessionDisplaced, true);
+
+  // Failed login logs FAILED_LOGIN and rejects bad password
+  const badLogin = await hubDb.loginUser({ email, password: 'WrongPassword!', deviceId: deviceA });
+  assert.equal(badLogin.status, 401);
+
+  // Same approved device logs in normally without OTP, displacing old session token
+  const loginA2 = await hubDb.loginUser({ email, password, deviceId: deviceA });
+  assert.equal(loginA2.status, 200);
+  assert.notEqual(loginA2.requiresDeviceVerification, true);
+  assert.ok(loginA2.token);
+
+  const displacedOldA = await hubDb.verifySessionToken(regRes.token);
+  assert.equal(displacedOldA.sessionDisplaced, true);
+  assert.equal(displacedOldA.user, null);
+
+  // Unfamiliar Device B triggers Email OTP challenge without issuing a session token
+  const loginBChallenge = await hubDb.loginUser({ email, password, deviceId: deviceB });
+  assert.equal(loginBChallenge.status, 200);
+  assert.equal(loginBChallenge.requiresDeviceVerification, true);
+  assert.ok(loginBChallenge.challengeToken);
+  assert.match(loginBChallenge.otpCode, /^\d{6}$/);
+  assert.equal(loginBChallenge.token, undefined);
+
+  // Device A session must still be active until Device B verifies OTP
+  const stillActiveA = await hubDb.verifySessionToken(loginA2.token);
+  assert.equal(stillActiveA.user.email, email);
+
+  // Wrong OTP is rejected and does NOT displace Device A
+  const wrongOtpRes = await hubDb.verifyNewDeviceOtp({
+    email,
+    otp: '000000',
+    deviceId: deviceB,
+    challengeToken: loginBChallenge.challengeToken,
+  });
+  assert.equal(wrongOtpRes.status, 400);
+
+  // Wrong deviceId cannot use Device B's challenge token
+  const wrongDeviceRes = await hubDb.verifyNewDeviceOtp({
+    email,
+    otp: loginBChallenge.otpCode,
+    deviceId: 'dev-cccc-3333-attacker',
+    challengeToken: loginBChallenge.challengeToken,
+  });
+  assert.equal(wrongDeviceRes.status, 401);
+
+  // Valid OTP approves Device B, issues new session token, and displaces Device A
+  const approveB = await hubDb.verifyNewDeviceOtp({
+    email,
+    otp: loginBChallenge.otpCode,
+    deviceId: deviceB,
+    challengeToken: loginBChallenge.challengeToken,
+  });
+  assert.equal(approveB.status, 200);
+  assert.equal(approveB.deviceApproved, true);
+  assert.ok(approveB.token);
+
+  // Reusing the same OTP must fail
+  const reuseOtp = await hubDb.verifyNewDeviceOtp({
+    email,
+    otp: loginBChallenge.otpCode,
+    deviceId: deviceB,
+    challengeToken: loginBChallenge.challengeToken,
+  });
+  assert.equal(reuseOtp.status, 400);
+
+  // Device A is now displaced
+  const verifyAAfterB = await hubDb.verifySessionToken(loginA2.token);
+  assert.equal(verifyAAfterB.sessionDisplaced, true);
+  assert.equal(verifyAAfterB.user, null);
+
+  // Device B is active
+  const verifyB = await hubDb.verifySessionToken(approveB.token);
+  assert.equal(verifyB.user.email, email);
+
+  // Logout invalidates Device B cleanly
+  const logoutRes = await hubDb.logoutUserSession(verifyB.user);
+  assert.equal(logoutRes.success, true);
+
+  const verifyBAfterLogout = await hubDb.verifySessionToken(approveB.token);
+  assert.equal(verifyBAfterLogout.loggedOut, true);
+  assert.equal(verifyBAfterLogout.user, null);
+
+  // Admin Activity Monitoring verifies logged events & zero plaintext secrets
+  const allActivity = await hubDb.getActivityLogsForAdmin({ page: 1, pageSize: 100 });
+  assert.equal(allActivity.success, true);
+  assert.ok(allActivity.summary.totalEvents > 0);
+  assert.ok(allActivity.summary.securityAlerts > 0);
+  assert.ok(allActivity.summary.failedLoginsToday > 0);
+
+  const eventTypes = new Set(allActivity.logs.map((l) => l.type));
+  assert.ok(eventTypes.has('FAILED_LOGIN'));
+  assert.ok(eventTypes.has('USER_LOGOUT'));
+  assert.ok(eventTypes.has('SESSION_DISPLACED'));
+
+  const serializedLogs = JSON.stringify(allActivity.logs);
+  assert.equal(serializedLogs.includes(password), false);
+  assert.equal(serializedLogs.includes(loginBChallenge.otpCode), false);
+  assert.equal(serializedLogs.includes('WrongPassword!'), false);
+
+  // Search & category filter + pagination work properly
+  const filtered = await hubDb.getActivityLogsForAdmin({
+    search: 'Grace Hopper',
+    category: 'SECURITY',
+    page: 1,
+    pageSize: 5,
+  });
+  assert.equal(filtered.success, true);
+  assert.ok(filtered.totalFiltered >= 1);
+  assert.ok(filtered.logs.length <= 5);
+  assert.ok(filtered.logs.every((l) => l.category === 'SECURITY'));
+});
+
+test('resetPasswordWithServerOtp enforces attempt lockout, invalidates active session, and logs event', async () => {
+  const email = 'reset-sec-test@unical.edu.ng';
+  const deviceId = 'dev-reset-1234';
+
+  await hubDb.storeServerOtp({
+    email,
+    code: '445566',
+    type: 'REGISTRATION_OTP',
+    meta: { fullName: 'Alan Turing', matricNumber: '24/095144888' },
+  });
+
+  const reg = await hubDb.verifyAndRegisterStudent({
+    email,
+    otp: '445566',
+    password: 'OldPassword123!',
+    fullName: 'Alan Turing',
+    matricNumber: '24/095144888',
+    deviceId,
+  });
+  assert.ok(reg.token);
+
+  // Store password reset OTP
+  await hubDb.storeServerOtp({
+    email,
+    code: '778899',
+    type: 'PASSWORD_RESET_OTP',
+  });
+
+  // Wrong OTP rejected
+  const wrongReset = await hubDb.resetPasswordWithServerOtp({
+    email,
+    otp: '000000',
+    newPassword: 'NewPassword456!',
+  });
+  assert.equal(wrongReset.status, 400);
+
+  // Valid OTP resets password & invalidates old session token
+  const okReset = await hubDb.resetPasswordWithServerOtp({
+    email,
+    otp: '778899',
+    newPassword: 'NewPassword456!',
+  });
+  assert.equal(okReset.status, 200);
+  assert.equal(okReset.success, true);
+
+  const oldSessionCheck = await hubDb.verifySessionToken(reg.token);
+  assert.equal(oldSessionCheck.loggedOut, true);
+  assert.equal(oldSessionCheck.user, null);
+
+  // Login succeeds with new password and fails with old password
+  const oldPwLogin = await hubDb.loginUser({ email, password: 'OldPassword123!', deviceId });
+  assert.equal(oldPwLogin.status, 401);
+
+  const newPwLogin = await hubDb.loginUser({ email, password: 'NewPassword456!', deviceId });
+  assert.equal(newPwLogin.status, 200);
+  assert.ok(newPwLogin.token);
+
+  // Lockout after 5 failed reset OTP attempts
+  await hubDb.storeServerOtp({
+    email,
+    code: '991122',
+    type: 'PASSWORD_RESET_OTP',
+  });
+  for (let i = 0; i < 5; i++) {
+    const r = await hubDb.resetPasswordWithServerOtp({
+      email,
+      otp: '111111',
+      newPassword: 'AnotherPassword789!',
+    });
+    assert.equal(r.status, 400);
+  }
+  // 6th attempt even with real code must fail because OTP was invalidated
+  const afterLockout = await hubDb.resetPasswordWithServerOtp({
+    email,
+    otp: '991122',
+    newPassword: 'AnotherPassword789!',
+  });
+  assert.equal(afterLockout.status, 400);
+
+  const logs = await hubDb.getActivityLogsForAdmin({ search: 'Alan Turing', category: 'SECURITY', page: 1, pageSize: 50 });
+  const types = new Set(logs.logs.map((l) => l.type));
+  assert.ok(types.has('PASSWORD_RESET'));
+  assert.ok(types.has('PASSWORD_RESET_OTP_FAILED'));
+});

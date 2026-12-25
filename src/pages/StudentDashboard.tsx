@@ -16,7 +16,7 @@ import {
   Megaphone,
   CreditCard,
   Lock,
-  Sparkles,
+  GraduationCap,
   ChevronRight,
 } from 'lucide-react';
 
@@ -99,27 +99,37 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
 
   return (
     <div className="space-y-6 animate-fade-in max-w-7xl mx-auto">
-      {/* Apple-Style Academic Hero Card */}
+      {/* Institutional Academic Welcome Card */}
       <PageHeroBanner
         badge={
           <>
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <GraduationCap className="w-3.5 h-3.5 text-royal-300 flex-shrink-0" />
             <span>100 Level Computer Science • 2026/2027 Session</span>
           </>
         }
         title={`Welcome back, ${user?.fullName || 'Student'}`}
         subtitle={
-          <>
-            Matric No: <span className="font-mono font-bold text-white">{user?.matricNumber}</span> • Department of Computer Science
-          </>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mt-0.5 text-xs sm:text-[13px] text-slate-300">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-[11px] sm:text-xs font-semibold text-white tracking-wide">
+              {user?.matricNumber || 'Unassigned'}
+            </span>
+            <span className="text-slate-400">•</span>
+            <span className="font-medium text-slate-200">
+              Department of Computer Science
+            </span>
+          </div>
         }
         rightSlot={
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full md:w-auto md:min-w-[260px]">
-            <div>
-              <div className="text-[11px] text-slate-300 uppercase tracking-wider font-semibold mb-1.5">
+          <div className="bg-navy-950/65 rounded-2xl p-4 border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full md:w-auto md:min-w-[250px]">
+            <div className="space-y-1.5">
+              <div className="text-[10px] text-slate-400 uppercase tracking-[0.12em] font-semibold">
                 Notes Access Status
               </div>
-              <PaymentStatusBadge status={user?.paymentStatus || 'UNPAID'} size="md" />
+              <PaymentStatusBadge
+                status={user?.paymentStatus || 'UNPAID'}
+                size="md"
+                variant="banner"
+              />
             </div>
 
             {!isApproved && (
@@ -195,7 +205,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
             </div>
           </div>
 
-          <div className="sm:min-w-[168px] rounded-2xl bg-slate-100/90 dark:bg-[#162742] border border-slate-200/80 dark:border-white/10 px-4 py-3 sm:text-right flex sm:flex-col items-center sm:items-end justify-between gap-2 flex-shrink-0">
+          <div className="w-full sm:w-auto sm:min-w-[168px] rounded-2xl bg-slate-100/90 dark:bg-[#162742] border border-slate-200/80 dark:border-white/10 px-4 py-3 sm:text-right flex sm:flex-col items-center sm:items-end justify-between gap-2 flex-shrink-0">
             <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">
               {nextClassInfo.inProgress ? 'Status' : 'Starts In'}
             </span>
@@ -306,7 +316,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
                     className="p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <div className="px-2.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold text-center min-w-[54px] flex-shrink-0">
+                      <div className="px-2.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold text-center min-w-[56px] tabular-nums flex-shrink-0">
                         <div>{item.dayOfWeek.slice(0, 3)}</div>
                         <div className="text-[10px] font-normal">{item.startTime}</div>
                       </div>
@@ -380,7 +390,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
                       )}
                     </div>
                     <p className="text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">{ann.content}</p>
-                    <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
                       <span>Posted by {ann.authorName} • {new Date(ann.createdAt).toLocaleDateString()}</span>
                       <span className="text-royal-600 dark:text-royal-400 font-semibold flex-shrink-0">Review</span>
                     </div>
@@ -391,7 +401,7 @@ export const StudentDashboard: React.FC<Props> = ({ onNavigate }) => {
           </div>
 
           {/* Assignments */}
-          <div className="ios-surface p-5">
+          <div className="ios-surface p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div className="flex items-center gap-2">
                 <FileCheck2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />

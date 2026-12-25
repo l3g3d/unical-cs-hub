@@ -49,12 +49,21 @@ const GpaCalculatorPage = lazy(() =>
 const AdminDashboardPage = lazy(() =>
   import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
+const AboutCreatorPage = lazy(() =>
+  import('./pages/AboutCreatorPage').then((m) => ({ default: m.AboutCreatorPage }))
+);
 
 const AppContent: React.FC = () => {
-  const { user, isAdmin, isLoading, logout } = useAuth();
+  const { user, isAdmin, isLoading, sessionNotice, logout } = useAuth();
   const { unreadAnnouncements, hasSyncedAuthenticated, markAnnouncementRead, markAllAnnouncementsRead } = useData();
   const [entryGateClearedUserId, setEntryGateClearedUserId] = useState<string | null>(null);
   const [syncReadyFallback, setSyncReadyFallback] = useState(false);
+
+  useEffect(() => {
+    if (!user && sessionNotice) {
+      setAuthView('login');
+    }
+  }, [user, sessionNotice]);
 
   useEffect(() => {
     if (!user) {
@@ -88,7 +97,7 @@ const AppContent: React.FC = () => {
       const parts = raw.split('/');
       const tab = parts[0];
       const param = parts[1];
-      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'admin'];
+      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'creator', 'admin'];
       if (validTabs.includes(tab)) {
         return { tab, param };
       }
@@ -102,7 +111,7 @@ const AppContent: React.FC = () => {
     if (fromHash) return fromHash;
     try {
       const saved = localStorage.getItem('unical_hub_active_tab');
-      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'admin'];
+      const validTabs = ['dashboard', 'notes', 'timetable', 'venues', 'assignments', 'gpa', 'payment', 'complaints', 'profile', 'creator', 'admin'];
       if (saved && validTabs.includes(saved)) {
         return saved;
       }
@@ -188,12 +197,12 @@ const AppContent: React.FC = () => {
   }, [selectedCourseParam]);
 
   // Unauthenticated flow view with sessionStorage + localStorage persistence for verify_otp resume
-  const [authView, setAuthView] = useState<'landing' | 'login' | 'register' | 'verify_otp' | 'forgot_password'>(() => {
+  const [authView, setAuthView] = useState<'landing' | 'login' | 'register' | 'verify_otp' | 'forgot_password' | 'creator'>(() => {
     try {
       const saved =
         sessionStorage.getItem('unical_hub_auth_view') ||
         localStorage.getItem('unical_hub_auth_view');
-      if (saved && ['landing', 'login', 'register', 'verify_otp', 'forgot_password'].includes(saved)) {
+      if (saved && ['landing', 'login', 'register', 'verify_otp', 'forgot_password', 'creator'].includes(saved)) {
         return saved as any;
       }
     } catch {}
@@ -219,7 +228,7 @@ const AppContent: React.FC = () => {
     return '';
   });
 
-  const updateAuthView = (view: 'landing' | 'login' | 'register' | 'verify_otp' | 'forgot_password') => {
+  const updateAuthView = (view: 'landing' | 'login' | 'register' | 'verify_otp' | 'forgot_password' | 'creator') => {
     setAuthView(view);
     try {
       sessionStorage.setItem('unical_hub_auth_view', view);
@@ -322,10 +331,28 @@ const AppContent: React.FC = () => {
       );
     }
 
+    if (authView === 'creator') {
+      return (
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-[#F2F2F7] dark:bg-navy-950 flex items-center justify-center">
+              <div className="w-8 h-8 border-2 border-royal-600/25 border-t-royal-600 rounded-full animate-spin" />
+            </div>
+          }
+        >
+          <AboutCreatorPage
+            standalone
+            onBack={() => updateAuthView('landing')}
+          />
+        </Suspense>
+      );
+    }
+
     return (
       <LandingPage
         onGetStarted={() => updateAuthView('register')}
         onLogin={() => updateAuthView('login')}
+        onOpenCreator={() => updateAuthView('creator')}
       />
     );
   }
@@ -434,6 +461,8 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'profile' && <ProfilePage />}
 
+              {activeTab === 'creator' && <AboutCreatorPage onNavigate={handleNavigate} />}
+
               {activeTab === 'admin' && (
                 isAdmin ? (
                   <AdminDashboardPage
@@ -462,7 +491,7 @@ const AppContent: React.FC = () => {
         </main>
       </div>
 
-      <Footer />
+      <Footer onOpenCreator={() => handleNavigate('creator')} />
 
       {/* Mobile Bottom Navigation Bar */}
       <MobileBottomNav

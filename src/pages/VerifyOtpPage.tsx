@@ -138,7 +138,7 @@ export const VerifyOtpPage: React.FC<Props> = ({
   };
 
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 transition-colors">
+    <div className="min-h-screen w-full overflow-x-clip bg-[#F2F2F7] dark:bg-navy-950 flex flex-col justify-center py-6 sm:py-10 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <div className="w-16 h-16 rounded-[22px] bg-royal-600 flex items-center justify-center text-white mx-auto shadow-ios">
           <MailCheck className="w-8 h-8" />
@@ -153,7 +153,7 @@ export const VerifyOtpPage: React.FC<Props> = ({
       </div>
 
       <div className="mt-6 sm:mt-7 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="ios-surface py-6 px-4 sm:py-7 sm:px-9">
+        <div className="ios-surface p-5 sm:p-8">
           {isDelivered ? (
             <div className="mb-5 p-3.5 rounded-2xl bg-royal-50/80 dark:bg-royal-950/40 border border-royal-200/80 dark:border-royal-800/50 text-xs text-royal-950 dark:text-royal-100 flex items-start gap-3">
               <MailCheck className="w-5 h-5 text-royal-600 dark:text-royal-400 flex-shrink-0 mt-0.5" />
@@ -264,7 +264,7 @@ export const VerifyOtpPage: React.FC<Props> = ({
             </button>
           </form>
 
-          <div className="mt-6 flex items-center justify-between pt-5 border-t border-slate-100 dark:border-white/10 text-xs">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-5 border-t border-slate-100 dark:border-white/10 text-xs">
             <button
               type="button"
               onClick={onBack}
@@ -296,7 +296,7 @@ export const VerifyOtpPage: React.FC<Props> = ({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline font-semibold transition"
             >
-              <span>Message Course Rep on WhatsApp for help</span>
+              <span>Message LEGEND on WhatsApp for help</span>
             </a>
           </div>
         </div>

@@ -30,3 +30,4 @@ dist-ssr
 
 # Scratch and temporary testing files
 scratch/
+.local-dev-db/

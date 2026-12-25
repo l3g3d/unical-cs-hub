@@ -9,11 +9,17 @@ import {
   getUploadedFile,
   checkEmailOrMatricExists,
   loginUser,
+  verifyNewDeviceOtp,
+  resendNewDeviceOtp,
+  clearDeviceVerificationOtp,
+  logoutUserSession,
   verifyAndRegisterStudent,
   resetPasswordWithServerOtp,
   changeUserPassword,
   updateServerSecrets,
   getPlatformStats,
+  getActivityLogsForAdmin,
+  recordNoteFileAccess,
   updateCourse,
   uploadNoteRecord,
   updateNoteRecord,
@@ -92,6 +98,25 @@ async function handleEvent(event) {
     // GET: File Download OR Scoped Central State Sync
     // --------------------------------------------------------
     if (event.httpMethod === 'GET') {
+      if (authResult?.sessionDisplaced) {
+        return jsonResponse(401, {
+          success: false,
+          sessionDisplaced: true,
+          sessionExpired: true,
+          code: 'SESSION_DISPLACED',
+          error: 'Your account was signed in on another device. For your security, this session has ended.',
+        });
+      }
+      if (authResult?.loggedOut) {
+        return jsonResponse(401, {
+          success: false,
+          sessionExpired: true,
+          loggedOut: true,
+          code: 'SESSION_ENDED',
+          error: 'Your session has ended. Please sign in again.',
+        });
+      }
+
       // 1. Binary file download / preview (notes, submissions, payment receipts, rep photos, avatars)
       if (query.fileId) {
         const fileRecord = await getUploadedFile(query.fileId);
@@ -123,6 +148,7 @@ async function handleEvent(event) {
               });
             }
           }
+          await recordNoteFileAccess(callerUser, fileRecord);
         }
 
         const safeName = String(fileRecord.fileName || 'document.pdf').replace(/["\r\n]/g, '');
@@ -174,8 +200,79 @@ async function handleEvent(event) {
 
     if (action === 'LOGIN') {
       const res = await loginUser(data);
-      if (res.error) return jsonResponse(res.status || 401, { success: false, error: res.error });
+      if (res.error) {
+        return jsonResponse(res.status || 401, {
+          success: false,
+          error: res.error,
+          ...(res.retryAfterSeconds ? { retryAfterSeconds: res.retryAfterSeconds } : {}),
+        });
+      }
+      if (res.requiresDeviceVerification) {
+        const delivery = await deliverOtpEmail({
+          to: res.email,
+          fullName: res.fullName,
+          type: 'DEVICE_VERIFICATION_OTP',
+          code: res.otpCode,
+        });
+        if (!delivery.delivered) {
+          await clearDeviceVerificationOtp(res.email);
+          return jsonResponse(502, {
+            success: false,
+            error: delivery.error || 'Could not send new-device security code to your email. Please try again.',
+          });
+        }
+        return jsonResponse(200, {
+          success: true,
+          requiresDeviceVerification: true,
+          email: res.email,
+          maskedEmail: res.maskedEmail,
+          challengeToken: res.challengeToken,
+          cooldownSeconds: res.cooldownSeconds || 60,
+          message: res.message,
+        });
+      }
       return jsonResponse(200, { success: true, user: res.user, token: res.token, meta: res.meta });
+    }
+
+    if (action === 'VERIFY_DEVICE_OTP') {
+      const res = await verifyNewDeviceOtp(data);
+      if (res.error) return jsonResponse(res.status || 400, { success: false, error: res.error });
+      return jsonResponse(200, {
+        success: true,
+        deviceApproved: Boolean(res.deviceApproved),
+        user: res.user,
+        token: res.token,
+        meta: res.meta,
+      });
+    }
+
+    if (action === 'RESEND_DEVICE_OTP') {
+      const prep = await resendNewDeviceOtp(data);
+      if (!prep.success) {
+        return jsonResponse(prep.status || 400, {
+          success: false,
+          error: prep.error,
+          ...(prep.retryAfterSeconds ? { retryAfterSeconds: prep.retryAfterSeconds } : {}),
+        });
+      }
+      const delivery = await deliverOtpEmail({
+        to: prep.email,
+        fullName: prep.fullName,
+        type: 'DEVICE_VERIFICATION_OTP',
+        code: prep.otpCode,
+      });
+      if (!delivery.delivered) {
+        await clearDeviceVerificationOtp(prep.email);
+        return jsonResponse(502, {
+          success: false,
+          error: delivery.error || 'Could not resend security code. Please try again.',
+        });
+      }
+      return jsonResponse(200, {
+        success: true,
+        cooldownSeconds: prep.cooldownSeconds || 60,
+        message: 'A new 6-digit security code has been sent to your registered email.',
+      });
     }
 
     if (action === 'REGISTER_USER' || action === 'VERIFY_OTP_REGISTER') {
@@ -191,11 +288,35 @@ async function handleEvent(event) {
     }
 
     // --- REQUIRE AUTHENTICATED USER FROM HERE DOWN ---
+    if (authResult?.sessionDisplaced) {
+      return jsonResponse(401, {
+        success: false,
+        sessionDisplaced: true,
+        sessionExpired: true,
+        code: 'SESSION_DISPLACED',
+        error: 'Your account was signed in on another device. For your security, this session has ended.',
+      });
+    }
+    if (authResult?.loggedOut) {
+      return jsonResponse(401, {
+        success: false,
+        sessionExpired: true,
+        loggedOut: true,
+        code: 'SESSION_ENDED',
+        error: 'Your session has ended. Please sign in again.',
+      });
+    }
     if (!callerUser) {
       return jsonResponse(401, {
         success: false,
+        sessionExpired: Boolean(rawAuth),
         error: 'Session expired or missing authentication token. Please sign in again.',
       });
+    }
+
+    if (action === 'LOGOUT') {
+      const res = await logoutUserSession(callerUser);
+      return jsonResponse(200, res);
     }
 
     // --- STUDENT + ADMIN SELF-SERVICE ACTIONS ---
@@ -275,6 +396,9 @@ async function handleEvent(event) {
     switch (action) {
       case 'GET_STATS':
         result = { success: true, stats: await getPlatformStats() };
+        break;
+      case 'GET_ACTIVITY_LOGS':
+        result = await getActivityLogsForAdmin(data || {});
         break;
       case 'UPDATE_COURSE':
         result = await updateCourse(data, callerUser);

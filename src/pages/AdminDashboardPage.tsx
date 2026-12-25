@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { DayOfWeek, CourseNote, Assignment, Announcement } from '../types';
+import { DayOfWeek, CourseNote, Assignment, Announcement, ActivityLogEntry, ActivitySummary } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
 import { PdfViewerModal } from '../components/common/PdfViewerModal';
@@ -154,6 +154,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     | 'students'
     | 'complaints'
     | 'rep'
+    | 'activity'
     | 'audit'
     | 'email';
 
@@ -169,6 +170,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         'students',
         'complaints',
         'rep',
+        'activity',
         'audit',
         'email',
       ];
@@ -191,6 +193,52 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const [annError, setAnnError] = useState<string | null>(null);
   const [annSuccess, setAnnSuccess] = useState(false);
   const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
+
+  // Admin Activity Monitoring state
+  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>([]);
+  const [activitySummary, setActivitySummary] = useState<ActivitySummary | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activitySearch, setActivitySearch] = useState('');
+  const [activityCategory, setActivityCategory] = useState('ALL');
+  const [activityDateFilter, setActivityDateFilter] = useState('ALL');
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityTotalPages, setActivityTotalPages] = useState(1);
+  const [activityTotalFiltered, setActivityTotalFiltered] = useState(0);
+
+  const loadActivityLogs = async (pageOverride?: number) => {
+    const targetPage = pageOverride ?? activityPage;
+    setActivityLoading(true);
+    setActivityError(null);
+    try {
+      const res: any = await ApiSync.fetchActivityLogs({
+        search: activitySearch.trim(),
+        category: activityCategory,
+        dateFilter: activityDateFilter,
+        page: targetPage,
+        pageSize: 20,
+      });
+      if (res.success) {
+        setActivityLogs(Array.isArray(res.logs) ? res.logs : []);
+        setActivitySummary(res.summary || null);
+        setActivityPage(Number(res.page || targetPage));
+        setActivityTotalPages(Math.max(1, Number(res.totalPages || 1)));
+        setActivityTotalFiltered(Number(res.totalFiltered || 0));
+      } else {
+        setActivityError(res.error || 'Could not load activity monitoring logs.');
+      }
+    } catch (err: any) {
+      setActivityError(err?.message || 'Network error loading activity logs.');
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeAdminTab === 'activity') {
+      loadActivityLogs(activityPage);
+    }
+  }, [activeAdminTab, activityCategory, activityDateFilter, activityPage]);
 
   // Admin AI Automation state (receipt scanner, ticket drafter, note summary, digest)
   const [receiptAiMap, setReceiptAiMap] = useState<
@@ -861,6 +909,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     { id: 'complaints', label: 'Tickets', badge: openComplaintsCount || undefined, icon: <HelpCircle className="w-3.5 h-3.5" /> },
     { id: 'rep', label: 'Course Rep', icon: <Award className="w-3.5 h-3.5" /> },
     { id: 'email', label: 'AI & Brevo', icon: <Mail className="w-3.5 h-3.5" /> },
+    { id: 'activity', label: 'Activity Monitor', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: 'audit', label: 'Audit Logs', icon: <Shield className="w-3.5 h-3.5" /> },
   ];
 
@@ -882,7 +931,6 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
           >
             <Bot className="w-4 h-4 text-royal-200" />
             <span>Launch AI Agent</span>
-            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
           </button>
         }
       />
@@ -2795,6 +2843,243 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                 Save Key to Server
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ACTIVITY MONITOR */}
+      {activeAdminTab === 'activity' && (
+        <div className="space-y-5">
+          {/* Summary Stats */}
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Total Events
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tabular-nums">
+                {activitySummary?.totalEvents ?? 0}
+              </div>
+            </div>
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Active Students (24h)
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                {activitySummary?.activeStudents24h ?? 0}
+              </div>
+            </div>
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Logins Today
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-royal-600 dark:text-royal-400 tabular-nums">
+                {activitySummary?.loginsToday ?? 0}
+              </div>
+            </div>
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Security Alerts
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                {activitySummary?.securityAlerts ?? 0}
+              </div>
+            </div>
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Failed Logins Today
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400 tabular-nums">
+                {activitySummary?.failedLoginsToday ?? 0}
+              </div>
+            </div>
+            <div className="ios-surface p-4 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Note Accesses
+              </div>
+              <div className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums">
+                {activitySummary?.noteAccessCount ?? 0}
+              </div>
+            </div>
+          </div>
+
+          <div className="ios-surface p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Activity Monitoring Timeline
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Server-side trace of student logins, logouts, security events, device checks, note downloads, and profile updates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => loadActivityLogs(activityPage)}
+                disabled={activityLoading}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${activityLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {/* Filters */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setActivityPage(1);
+                  loadActivityLogs(1);
+                }}
+                className="md:col-span-5 flex gap-2"
+              >
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={activitySearch}
+                    onChange={(e) => setActivitySearch(e.target.value)}
+                    placeholder="Search student, matric, email, or event..."
+                    className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500/40"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-royal-600 hover:bg-royal-500 text-white text-xs font-semibold transition"
+                >
+                  Search
+                </button>
+              </form>
+
+              <select
+                value={activityCategory}
+                onChange={(e) => {
+                  setActivityPage(1);
+                  setActivityCategory(e.target.value);
+                }}
+                className="md:col-span-4 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500/40"
+              >
+                <option value="ALL">All Categories</option>
+                <option value="LOGIN">Logins</option>
+                <option value="LOGOUT">Logouts</option>
+                <option value="FAILED_LOGIN">Failed Logins</option>
+                <option value="REGISTRATION">Registrations</option>
+                <option value="SECURITY">Security & Devices</option>
+                <option value="PROFILE">Profile Updates</option>
+                <option value="MATRIC">Matric Changes</option>
+                <option value="NOTES">Notes Access & Downloads</option>
+                <option value="PAYMENTS">Payments & Approvals</option>
+                <option value="SYSTEM">System</option>
+              </select>
+
+              <select
+                value={activityDateFilter}
+                onChange={(e) => {
+                  setActivityPage(1);
+                  setActivityDateFilter(e.target.value);
+                }}
+                className="md:col-span-3 min-h-[40px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500/40"
+              >
+                <option value="ALL">All Time</option>
+                <option value="TODAY">Today</option>
+                <option value="7D">Last 7 Days</option>
+                <option value="30D">Last 30 Days</option>
+              </select>
+            </div>
+
+            {activityError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                <span>{activityError}</span>
+              </div>
+            )}
+
+            {/* Timeline */}
+            <div className="space-y-2 text-xs">
+              {activityLoading && activityLogs.length === 0 ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-slate-500 dark:text-slate-400">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Loading activity logs...</span>
+                </div>
+              ) : activityLogs.length === 0 ? (
+                <EmptyState
+                  icon={<Activity className="w-6 h-6" />}
+                  title="No matching activity logs"
+                  description="Try adjusting your search query, category filter, or date range."
+                />
+              ) : (
+                activityLogs.map((entry) => {
+                  const severityClass =
+                    entry.severity === 'security'
+                      ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                      : entry.severity === 'warning'
+                        ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                        : 'bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="p-3.5 bg-slate-50/90 dark:bg-slate-800/55 border border-slate-200/70 dark:border-white/10 rounded-2xl flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border ${severityClass}`}>
+                            {entry.category}
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                            {entry.type}
+                          </span>
+                          {entry.matricNumber && (
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-royal-50 dark:bg-royal-950/60 text-royal-700 dark:text-royal-300 border border-royal-200/60 dark:border-royal-800/50">
+                              {entry.matricNumber}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-slate-700 dark:text-slate-200 font-medium break-words">
+                          {entry.actorName || 'System'}
+                          {entry.actorEmail ? (
+                            <span className="text-slate-400 font-normal"> ({entry.actorEmail})</span>
+                          ) : null}
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-300 break-words leading-relaxed">
+                          {entry.summary}
+                        </p>
+                      </div>
+                      <span className="text-[10px] text-slate-400 whitespace-nowrap flex-shrink-0 font-mono">
+                        {new Date(entry.timestamp).toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Pagination */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                Showing {activityLogs.length} of {activityTotalFiltered} event{activityTotalFiltered === 1 ? '' : 's'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={activityPage <= 1 || activityLoading}
+                  onClick={() => setActivityPage((p) => Math.max(1, p - 1))}
+                  className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="font-mono text-[11px]">
+                  Page {activityPage} / {activityTotalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={activityPage >= activityTotalPages || activityLoading}
+                  onClick={() => setActivityPage((p) => Math.min(activityTotalPages, p + 1))}
+                  className="min-h-[36px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

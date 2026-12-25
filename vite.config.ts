@@ -7,6 +7,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    host: true
+    host: true,
+    proxy: {
+      '/.netlify/functions': {
+        target: 'http://127.0.0.1:8889',
+        changeOrigin: true,
+      },
+    },
   }
 });

@@ -13,6 +13,7 @@ export interface UserProfile {
   paymentStatus: PaymentStatus;
   createdAt: string;
   lastLoginAt?: string;
+  lastActiveAt?: string;
   loginCount?: number;
   isBanned?: boolean;
   bannedAt?: string;
@@ -217,4 +218,41 @@ export interface AiProposedAction {
   summary: string;
   details: Record<string, any>;
   status: 'PENDING' | 'EXECUTED' | 'CANCELLED';
+}
+
+export type ActivityCategory =
+  | 'LOGIN'
+  | 'LOGOUT'
+  | 'FAILED_LOGIN'
+  | 'REGISTRATION'
+  | 'PROFILE'
+  | 'MATRIC'
+  | 'NOTES'
+  | 'PAYMENTS'
+  | 'SECURITY'
+  | 'SYSTEM';
+
+export type ActivitySeverity = 'info' | 'warning' | 'security';
+
+export interface ActivityLogEntry {
+  id: string;
+  type: string;
+  category: ActivityCategory;
+  severity: ActivitySeverity;
+  actorId?: string;
+  actorName: string;
+  matricNumber?: string;
+  actorEmail?: string;
+  actorRole?: UserRole | 'public';
+  summary: string;
+  timestamp: string;
+}
+
+export interface ActivitySummary {
+  totalEvents: number;
+  loginsToday: number;
+  failedLoginsToday: number;
+  securityAlerts: number;
+  noteAccessCount: number;
+  activeStudents24h: number;
 }
