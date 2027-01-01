@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
-import { DayOfWeek, CourseNote, Assignment, Announcement, ActivityLogEntry, ActivitySummary } from '../types';
+import { DayOfWeek, CourseNote, Assignment, Announcement, ActivityLogEntry, ActivitySummary, AdminPermission, AdminRecord, ScheduledAnnouncement } from '../types';
 import { CourseRepCard } from '../components/common/CourseRepCard';
 import { PaymentStatusBadge } from '../components/common/PaymentStatusBadge';
 import { PdfViewerModal } from '../components/common/PdfViewerModal';
@@ -87,7 +87,7 @@ async function readFileForUpload(file: File): Promise<{
 }
 
 export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
-  const { registeredUsers, banUser, unbanUser } = useAuth();
+  const { registeredUsers, banUser, unbanUser, isSuperAdmin, hasPermission } = useAuth();
   const {
     courses,
     courseRep,
@@ -153,6 +153,8 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     | 'assignments'
     | 'students'
     | 'complaints'
+    | 'scheduled'
+    | 'admins'
     | 'rep'
     | 'activity'
     | 'audit'
@@ -169,6 +171,8 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         'assignments',
         'students',
         'complaints',
+        'scheduled',
+        'admins',
         'rep',
         'activity',
         'audit',
@@ -185,14 +189,110 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     } catch {}
   }, [activeAdminTab]);
 
-  // Overview quick Announcement state
+  // Overview quick Announcement state (+ Schedule for Later / WAT UTC+1)
   const [annTitle, setAnnTitle] = useState('');
   const [annContent, setAnnContent] = useState('');
   const [annPriority, setAnnPriority] = useState<'NORMAL' | 'URGENT'>('NORMAL');
+  const [annMode, setAnnMode] = useState<'NOW' | 'SCHEDULE'>('NOW');
+  const [annScheduleAt, setAnnScheduleAt] = useState('');
   const [annSubmitting, setAnnSubmitting] = useState(false);
   const [annError, setAnnError] = useState<string | null>(null);
   const [annSuccess, setAnnSuccess] = useState(false);
+  const [annSuccessMsg, setAnnSuccessMsg] = useState('Announcement broadcast and verified on server.');
   const [viewingAnnouncement, setViewingAnnouncement] = useState<Announcement | null>(null);
+
+  // Scheduled Announcements Management state
+  const [scheduledList, setScheduledList] = useState<ScheduledAnnouncement[]>([]);
+  const [scheduledLoading, setScheduledLoading] = useState(false);
+  const [scheduledError, setScheduledError] = useState<string | null>(null);
+  const [editingSched, setEditingSched] = useState<ScheduledAnnouncement | null>(null);
+  const [editSchedTitle, setEditSchedTitle] = useState('');
+  const [editSchedContent, setEditSchedContent] = useState('');
+  const [editSchedPriority, setEditSchedPriority] = useState<'NORMAL' | 'URGENT'>('NORMAL');
+  const [editSchedAt, setEditSchedAt] = useState('');
+  const [editSchedSaving, setEditSchedSaving] = useState(false);
+
+  // Super Admin Multi-Admin Management state
+  const ALL_PERM_OPTIONS: { id: AdminPermission; label: string }[] = [
+    { id: 'MANAGE_STUDENTS', label: 'Student Management' },
+    { id: 'MANAGE_NOTES', label: 'Notes Management' },
+    { id: 'MANAGE_ASSIGNMENTS', label: 'Assignments & Timetable' },
+    { id: 'VERIFY_PAYMENTS', label: 'Payment Verification' },
+    { id: 'MANAGE_ANNOUNCEMENTS', label: 'Announcements & Scheduling' },
+    { id: 'MANAGE_NOTIFICATIONS', label: 'Notifications' },
+    { id: 'VIEW_ACTIVITY', label: 'Activity Monitoring' },
+    { id: 'MANAGE_COMPLAINTS', label: 'Support & Complaints' },
+  ];
+  const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
+  const [adminsLoading, setAdminsLoading] = useState(false);
+  const [adminsError, setAdminsError] = useState<string | null>(null);
+  const [newAdminSearch, setNewAdminSearch] = useState('');
+  const [selectedStudentForAdmin, setSelectedStudentForAdmin] = useState<string>('');
+  const [newAdminPerms, setNewAdminPerms] = useState<AdminPermission[]>(['MANAGE_NOTES', 'MANAGE_ANNOUNCEMENTS']);
+  const [editingAdminEmail, setEditingAdminEmail] = useState<string | null>(null);
+  const [editingAdminPerms, setEditingAdminPerms] = useState<AdminPermission[]>([]);
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+
+  const loadScheduledAnnouncements = async () => {
+    setScheduledLoading(true);
+    setScheduledError(null);
+    try {
+      const res = await ApiSync.fetchScheduledAnnouncements();
+      if (res.success) {
+        setScheduledList(Array.isArray(res.records) ? res.records : []);
+      } else {
+        setScheduledError(res.error || 'Could not load scheduled announcements.');
+      }
+    } catch (err: any) {
+      setScheduledError(err?.message || 'Network error loading scheduled announcements.');
+    } finally {
+      setScheduledLoading(false);
+    }
+  };
+
+  const loadAdminRecords = async () => {
+    if (!isSuperAdmin) return;
+    setAdminsLoading(true);
+    setAdminsError(null);
+    try {
+      const res = await ApiSync.fetchAdmins();
+      if (res.success) {
+        setAdminRecords(Array.isArray(res.admins) ? res.admins : []);
+      } else {
+        setAdminsError(res.error || 'Could not load administrator roster.');
+      }
+    } catch (err: any) {
+      setAdminsError(err?.message || 'Network error loading administrators.');
+    } finally {
+      setAdminsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeAdminTab === 'scheduled') {
+      loadScheduledAnnouncements();
+    } else if (activeAdminTab === 'admins' && isSuperAdmin) {
+      loadAdminRecords();
+    }
+  }, [activeAdminTab, isSuperAdmin]);
+
+  const toWatInputValue = (utcIso: string) => {
+    const d = new Date(utcIso);
+    if (Number.isNaN(d.getTime())) return '';
+    const wat = new Date(d.getTime() + 60 * 60 * 1000);
+    return `${wat.getUTCFullYear()}-${String(wat.getUTCMonth() + 1).padStart(2, '0')}-${String(wat.getUTCDate()).padStart(2, '0')}T${String(wat.getUTCHours()).padStart(2, '0')}:${String(wat.getUTCMinutes()).padStart(2, '0')}`;
+  };
+
+  const previewWatLabel = (localInput: string) => {
+    if (!localInput) return '';
+    const d = new Date(localInput.length === 16 ? `${localInput}:00+01:00` : `${localInput}+01:00`);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('en-NG', {
+      timeZone: 'Africa/Lagos',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }) + ' WAT (UTC+1)';
+  };
 
   // Admin Activity Monitoring state
   const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>([]);
@@ -616,7 +716,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     }
   };
 
-  // Publish Announcement
+  // Publish or Schedule Announcement (WAT / UTC+1)
   const handlePublishAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annContent.trim()) return;
@@ -624,24 +724,53 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
     setAnnSuccess(false);
     setAnnSubmitting(true);
     try {
-      const res = await publishAnnouncement({
-        title: annTitle.trim(),
-        content: annContent.trim(),
-        priority: annPriority,
-        targetLevel: '100L',
-        authorName: 'LEGEND',
-      });
-      if (res.success) {
-        setAnnTitle('');
-        setAnnContent('');
-        setAnnPriority('NORMAL');
-        setAnnSuccess(true);
-        setTimeout(() => setAnnSuccess(false), 3500);
+      if (annMode === 'SCHEDULE') {
+        if (!annScheduleAt) {
+          setAnnError('Please choose a future publication date and time (WAT).');
+          setAnnSubmitting(false);
+          return;
+        }
+        const res = await ApiSync.createScheduledAnnouncement({
+          title: annTitle.trim(),
+          content: annContent.trim(),
+          priority: annPriority,
+          targetLevel: '100',
+          scheduledFor: annScheduleAt,
+          status: 'SCHEDULED',
+        });
+        if (res.success) {
+          setAnnTitle('');
+          setAnnContent('');
+          setAnnPriority('NORMAL');
+          setAnnScheduleAt('');
+          setAnnSuccessMsg(`Scheduled for ${res.record?.scheduledForWat || 'selected time (WAT)'}.`);
+          setAnnSuccess(true);
+          setTimeout(() => setAnnSuccess(false), 4500);
+          loadScheduledAnnouncements();
+        } else {
+          setAnnError(res.error || 'Failed to schedule announcement.');
+        }
       } else {
-        setAnnError(res.error || 'Failed to broadcast announcement.');
+        const res = await publishAnnouncement({
+          title: annTitle.trim(),
+          content: annContent.trim(),
+          priority: annPriority,
+          targetLevel: '100L',
+          authorName: 'LEGEND',
+        });
+        if (res.success) {
+          setAnnTitle('');
+          setAnnContent('');
+          setAnnPriority('NORMAL');
+          setAnnSuccessMsg('Announcement broadcast and verified on server.');
+          setAnnSuccess(true);
+          setTimeout(() => setAnnSuccess(false), 3500);
+        } else {
+          setAnnError(res.error || 'Failed to broadcast announcement.');
+        }
       }
     } catch (err: any) {
-      setAnnError(err?.message || 'Error broadcasting announcement.');
+      setAnnError(err?.message || 'Error saving announcement.');
     } finally {
       setAnnSubmitting(false);
     }
@@ -899,19 +1028,22 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
   const repPreviewSrc =
     pendingRepPhoto?.base64 || resolveAuthorizedUrl(courseRep.photoUrl);
 
-  const ADMIN_TABS: { id: AdminTab; label: string; badge?: number; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Overview', icon: <Activity className="w-3.5 h-3.5" /> },
-    { id: 'payments', label: 'Payments', badge: pendingPayments || undefined, icon: <CreditCard className="w-3.5 h-3.5" /> },
-    { id: 'notes', label: `Notes (${notes.length})`, icon: <BookOpen className="w-3.5 h-3.5" /> },
-    { id: 'timetable', label: 'Schedule & Venues', icon: <Calendar className="w-3.5 h-3.5" /> },
-    { id: 'assignments', label: `Assignments (${assignments.length})`, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
-    { id: 'students', label: `Students (${totalStudents})`, icon: <Users className="w-3.5 h-3.5" /> },
-    { id: 'complaints', label: 'Tickets', badge: openComplaintsCount || undefined, icon: <HelpCircle className="w-3.5 h-3.5" /> },
-    { id: 'rep', label: 'Course Rep', icon: <Award className="w-3.5 h-3.5" /> },
-    { id: 'email', label: 'AI & Brevo', icon: <Mail className="w-3.5 h-3.5" /> },
-    { id: 'activity', label: 'Activity Monitor', icon: <Activity className="w-3.5 h-3.5" /> },
-    { id: 'audit', label: 'Audit Logs', icon: <Shield className="w-3.5 h-3.5" /> },
+  const ALL_ADMIN_TABS: { id: AdminTab; label: string; badge?: number; icon: React.ReactNode; visible: boolean }[] = [
+    { id: 'overview', label: 'Overview', icon: <Activity className="w-3.5 h-3.5" />, visible: true },
+    { id: 'payments', label: 'Payments', badge: pendingPayments || undefined, icon: <CreditCard className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('VERIFY_PAYMENTS') },
+    { id: 'notes', label: `Notes (${notes.length})`, icon: <BookOpen className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_NOTES') },
+    { id: 'timetable', label: 'Schedule & Venues', icon: <Calendar className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_ASSIGNMENTS') },
+    { id: 'assignments', label: `Assignments (${assignments.length})`, icon: <FileCheck2 className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_ASSIGNMENTS') },
+    { id: 'scheduled', label: 'Scheduled Notices', icon: <Megaphone className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_ANNOUNCEMENTS') || hasPermission('MANAGE_NOTIFICATIONS') },
+    { id: 'students', label: `Students (${totalStudents})`, icon: <Users className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_STUDENTS') },
+    { id: 'complaints', label: 'Tickets', badge: openComplaintsCount || undefined, icon: <HelpCircle className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('MANAGE_COMPLAINTS') },
+    { id: 'activity', label: 'Activity Monitor', icon: <Activity className="w-3.5 h-3.5" />, visible: isSuperAdmin || hasPermission('VIEW_ACTIVITY') },
+    { id: 'admins', label: 'Admin Team', icon: <ShieldCheck className="w-3.5 h-3.5" />, visible: isSuperAdmin },
+    { id: 'rep', label: 'Course Rep', icon: <Award className="w-3.5 h-3.5" />, visible: isSuperAdmin },
+    { id: 'email', label: 'AI & Brevo', icon: <Mail className="w-3.5 h-3.5" />, visible: isSuperAdmin },
+    { id: 'audit', label: 'Audit Logs', icon: <Shield className="w-3.5 h-3.5" />, visible: isSuperAdmin },
   ];
+  const ADMIN_TABS = ALL_ADMIN_TABS.filter((t) => t.visible);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto animate-fade-in pb-12">
@@ -919,19 +1051,25 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
         badge={
           <>
             <Shield className="w-3.5 h-3.5 text-royal-300" />
-            <span>Super Administrator Control Console</span>
+            <span>{isSuperAdmin ? 'Super Administrator Control Console' : 'Delegated Administrator Console'}</span>
           </>
         }
         title="Departmental Admin Portal"
-        subtitle="Manage verified academic uploads, student approvals, weekly timetable, venues, and AI tools."
+        subtitle={
+          isSuperAdmin
+            ? 'Manage academic uploads, student approvals, scheduled announcements, admin team permissions, and system tools.'
+            : 'Manage your assigned departmental responsibilities with real-time synchronized data.'
+        }
         rightSlot={
-          <button
-            onClick={onOpenAi}
-            className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition ios-press"
-          >
-            <Bot className="w-4 h-4 text-royal-200" />
-            <span>Launch AI Agent</span>
-          </button>
+          isSuperAdmin ? (
+            <button
+              onClick={onOpenAi}
+              className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-bold text-xs shadow-sm transition ios-press"
+            >
+              <Bot className="w-4 h-4 text-royal-200" />
+              <span>Launch AI Agent</span>
+            </button>
+          ) : undefined
         }
       />
 
@@ -1115,7 +1253,7 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               {annSuccess && (
                 <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                  <span>Announcement broadcast and verified on server.</span>
+                  <span>{annSuccessMsg}</span>
                 </div>
               )}
               {annError && (
@@ -1126,6 +1264,27 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               )}
 
               <form onSubmit={handlePublishAnnouncement} className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setAnnMode('NOW')}
+                    className={`min-h-[34px] rounded-lg font-semibold transition ${
+                      annMode === 'NOW' ? 'bg-royal-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Publish Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnnMode('SCHEDULE')}
+                    className={`min-h-[34px] rounded-lg font-semibold transition ${
+                      annMode === 'SCHEDULE' ? 'bg-royal-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    Schedule for Later
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
@@ -1152,13 +1311,40 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
                   required
                   className="w-full bg-slate-100/80 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-2xl p-3 text-slate-900 dark:text-white"
                 />
+
+                {annMode === 'SCHEDULE' && (
+                  <div className="p-3 rounded-2xl bg-royal-50/70 dark:bg-royal-950/35 border border-royal-200/80 dark:border-royal-800/60 space-y-1.5">
+                    <label className="block text-[11px] font-semibold text-royal-800 dark:text-royal-200">
+                      Publication Date & Time — West Africa Time (WAT, UTC+1)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={annScheduleAt}
+                      onChange={(e) => setAnnScheduleAt(e.target.value)}
+                      required
+                      className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white"
+                    />
+                    {annScheduleAt && (
+                      <div className="text-[11px] text-royal-700 dark:text-royal-300 font-medium">
+                        Will publish automatically on: <strong>{previewWatLabel(annScheduleAt)}</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={annSubmitting}
                   className="w-full min-h-[42px] rounded-2xl bg-royal-600 hover:bg-royal-500 text-white font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 ios-press"
                 >
-                  {annSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  <span>{annSubmitting ? 'Publishing…' : 'Publish Announcement'}</span>
+                  {annSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : annMode === 'SCHEDULE' ? <Calendar className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
+                  <span>
+                    {annSubmitting
+                      ? 'Saving…'
+                      : annMode === 'SCHEDULE'
+                        ? 'Schedule Announcement (WAT)'
+                        : 'Publish Announcement'}
+                  </span>
                 </button>
               </form>
 
@@ -2844,6 +3030,427 @@ export const AdminDashboardPage: React.FC<Props> = ({ onOpenAi }) => {
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* TAB: SCHEDULED ANNOUNCEMENTS */}
+      {activeAdminTab === 'scheduled' && (
+        <div className="space-y-5">
+          <div className="ios-surface p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Scheduled Announcements</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Announcements publish automatically in West Africa Time (WAT, UTC+1). Students cannot see them before publication.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={loadScheduledAnnouncements}
+                disabled={scheduledLoading}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${scheduledLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {scheduledError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300">
+                {scheduledError}
+              </div>
+            )}
+
+            {scheduledLoading && scheduledList.length === 0 ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Loading scheduled announcements…</span>
+              </div>
+            ) : scheduledList.length === 0 ? (
+              <EmptyState
+                icon={<Calendar className="w-6 h-6" />}
+                title="No scheduled announcements yet"
+                description="Use the Overview tab announcement box and select Schedule for Later to queue an automatic post in WAT (UTC+1)."
+              />
+            ) : (
+              <div className="space-y-3 text-xs">
+                {scheduledList.map((s) => {
+                  const statusTone =
+                    s.status === 'PUBLISHED'
+                      ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                      : s.status === 'SCHEDULED'
+                        ? 'bg-royal-100 dark:bg-royal-950/60 text-royal-800 dark:text-royal-300'
+                        : s.status === 'CANCELLED'
+                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          : s.status === 'FAILED'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                            : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300';
+                  return (
+                    <div key={s.id} className="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/55 border border-slate-200/70 dark:border-white/10 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${statusTone}`}>
+                              {s.status}
+                            </span>
+                            {s.priority === 'URGENT' && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300">
+                                URGENT
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] font-semibold text-royal-700 dark:text-royal-300">
+                              {s.scheduledForWat}
+                            </span>
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white break-words">{s.title}</h4>
+                          <p className="text-slate-600 dark:text-slate-300 line-clamp-2 break-words">{s.content}</p>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            Created by {s.createdBy}
+                            {s.lastEditedBy ? ` • Edited by ${s.lastEditedBy}` : ''}
+                            {s.cancelledBy ? ` • Cancelled by ${s.cancelledBy}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 flex-shrink-0">
+                          {s.status !== 'PUBLISHED' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSched(s);
+                                setEditSchedTitle(s.title);
+                                setEditSchedContent(s.content);
+                                setEditSchedPriority(s.priority);
+                                setEditSchedAt(toWatInputValue(s.scheduledForUtc));
+                              }}
+                              className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 font-semibold hover:border-royal-500"
+                            >
+                              Edit / Reschedule
+                            </button>
+                          )}
+                          {s.status === 'SCHEDULED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const r = await ApiSync.cancelScheduledAnnouncement(s.id, s.version);
+                                if (r.success) {
+                                  notifyAction('success', 'Scheduled announcement cancelled.');
+                                  loadScheduledAnnouncements();
+                                } else {
+                                  notifyAction('error', r.error || 'Could not cancel announcement.');
+                                }
+                              }}
+                              className="min-h-[34px] px-3 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {s.status !== 'PUBLISHED' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const r = await ApiSync.deleteScheduledAnnouncement(s.id);
+                                if (r.success) {
+                                  notifyAction('success', 'Scheduled draft removed.');
+                                  loadScheduledAnnouncements();
+                                } else {
+                                  notifyAction('error', r.error || 'Could not delete.');
+                                }
+                              }}
+                              className="min-h-[34px] px-2.5 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <IosModalSheet
+            isOpen={Boolean(editingSched)}
+            onClose={() => setEditingSched(null)}
+            title="Edit / Reschedule Announcement"
+            subtitle="Changes sync across administrators (WAT / UTC+1)"
+            icon={<Calendar className="w-4 h-4" />}
+          >
+            {editingSched && (
+              <form
+                className="space-y-3 text-xs"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setEditSchedSaving(true);
+                  const r = await ApiSync.updateScheduledAnnouncement({
+                    id: editingSched.id,
+                    title: editSchedTitle.trim(),
+                    content: editSchedContent.trim(),
+                    priority: editSchedPriority,
+                    scheduledFor: editSchedAt,
+                    status: 'SCHEDULED',
+                    expectedVersion: editingSched.version,
+                  });
+                  setEditSchedSaving(false);
+                  if (r.success) {
+                    notifyAction('success', 'Scheduled announcement updated.');
+                    setEditingSched(null);
+                    loadScheduledAnnouncements();
+                  } else {
+                    notifyAction('error', r.error || 'Update failed.');
+                  }
+                }}
+              >
+                <input
+                  type="text"
+                  value={editSchedTitle}
+                  onChange={(e) => setEditSchedTitle(e.target.value)}
+                  required
+                  className="w-full min-h-[42px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
+                />
+                <select
+                  value={editSchedPriority}
+                  onChange={(e) => setEditSchedPriority(e.target.value as 'NORMAL' | 'URGENT')}
+                  className="w-full min-h-[42px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
+                >
+                  <option value="NORMAL">Normal</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+                <textarea
+                  rows={4}
+                  value={editSchedContent}
+                  onChange={(e) => setEditSchedContent(e.target.value)}
+                  required
+                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl p-3 text-slate-900 dark:text-white"
+                />
+                <input
+                  type="datetime-local"
+                  value={editSchedAt}
+                  onChange={(e) => setEditSchedAt(e.target.value)}
+                  required
+                  className="w-full min-h-[42px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
+                />
+                {editSchedAt && (
+                  <p className="text-[11px] text-royal-600 dark:text-royal-300">
+                    New publication time: <strong>{previewWatLabel(editSchedAt)}</strong>
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={editSchedSaving}
+                  className="w-full min-h-[44px] rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold disabled:opacity-60"
+                >
+                  {editSchedSaving ? 'Saving…' : 'Save Changes'}
+                </button>
+              </form>
+            )}
+          </IosModalSheet>
+        </div>
+      )}
+
+      {/* TAB: ADMINISTRATOR MANAGEMENT (SUPER ADMIN ONLY) */}
+      {activeAdminTab === 'admins' && isSuperAdmin && (
+        <div className="space-y-5">
+          <div className="ios-surface p-4 sm:p-6 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Administrator Team (Super Admin Controls)</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Promote trusted students to delegated administrators with specific permissions. Revoking access only removes admin privileges — their student account, matric number, and payment history stay intact.
+              </p>
+            </div>
+
+            {adminsError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300">
+                {adminsError}
+              </div>
+            )}
+
+            {/* Appoint Student Form */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-white/10 space-y-3 text-xs">
+              <div className="font-bold text-slate-900 dark:text-white">Appoint Existing Student as Administrator</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={newAdminSearch}
+                  onChange={(e) => setNewAdminSearch(e.target.value)}
+                  placeholder="Filter students by name, email, or matric…"
+                  className="min-h-[40px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
+                />
+                <select
+                  value={selectedStudentForAdmin}
+                  onChange={(e) => setSelectedStudentForAdmin(e.target.value)}
+                  className="min-h-[40px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white"
+                >
+                  <option value="">Select student account…</option>
+                  {registeredUsers
+                    .filter((u) => u.email?.toLowerCase() !== 'divineinyang636@gmail.com')
+                    .filter((u) => {
+                      const q = newAdminSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return `${u.fullName} ${u.email} ${u.matricNumber}`.toLowerCase().includes(q);
+                    })
+                    .map((u) => (
+                      <option key={u.id} value={u.email}>
+                        {u.fullName} ({u.matricNumber || u.email})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {ALL_PERM_OPTIONS.map((p) => {
+                  const checked = newAdminPerms.includes(p.id);
+                  return (
+                    <label key={p.id} className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setNewAdminPerms((prev) =>
+                            prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                          )
+                        }
+                      />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">{p.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={adminActionBusy || !selectedStudentForAdmin || newAdminPerms.length === 0}
+                onClick={async () => {
+                  setAdminActionBusy(true);
+                  const res = await ApiSync.addAdmin({ email: selectedStudentForAdmin, permissions: newAdminPerms });
+                  setAdminActionBusy(false);
+                  if (res.success) {
+                    setAdminRecords(Array.isArray(res.admins) ? res.admins : []);
+                    setSelectedStudentForAdmin('');
+                    notifyAction('success', 'Administrator appointed with selected permissions.');
+                  } else {
+                    notifyAction('error', res.error || 'Could not appoint administrator.');
+                  }
+                }}
+                className="min-h-[40px] px-4 rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold disabled:opacity-50"
+              >
+                {adminActionBusy ? 'Saving…' : 'Appoint Administrator'}
+              </button>
+            </div>
+
+            {/* Roster */}
+            <div className="space-y-2.5 text-xs">
+              {adminsLoading && adminRecords.length === 0 ? (
+                <div className="py-8 text-center text-slate-500">Loading administrator roster…</div>
+              ) : (
+                adminRecords.map((adm) => (
+                  <div
+                    key={adm.email}
+                    className="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/55 border border-slate-200/70 dark:border-white/10 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900 dark:text-white">{adm.fullName}</span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${adm.role === 'SUPER_ADMIN' ? 'bg-royal-600 text-white' : adm.status === 'ACTIVE' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
+                          {adm.role === 'SUPER_ADMIN' ? 'SUPER ADMIN' : adm.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 break-all">
+                        {adm.email}
+                        {adm.lastActiveAt ? ` • Last active ${new Date(adm.lastActiveAt).toLocaleString()}` : ''}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {adm.permissions.length === 0 ? (
+                          <span className="text-[10px] text-slate-400">No active permissions</span>
+                        ) : (
+                          adm.permissions.map((perm) => (
+                            <span key={perm} className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200">
+                              {ALL_PERM_OPTIONS.find((o) => o.id === perm)?.label || perm}
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                    {adm.role !== 'SUPER_ADMIN' && (
+                      <div className="flex flex-wrap gap-1.5 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingAdminEmail(adm.email);
+                            setEditingAdminPerms(adm.permissions || []);
+                          }}
+                          className="min-h-[34px] px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 font-semibold"
+                        >
+                          Edit Permissions
+                        </button>
+                        {adm.status === 'ACTIVE' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await ApiSync.revokeAdmin(adm.email);
+                              if (r.success) {
+                                setAdminRecords(Array.isArray(r.admins) ? r.admins : []);
+                                notifyAction('success', `Admin access revoked for ${adm.email}. Student account preserved.`);
+                              } else {
+                                notifyAction('error', r.error || 'Could not revoke access.');
+                              }
+                            }}
+                            className="min-h-[34px] px-3 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold"
+                          >
+                            Revoke Access
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <IosModalSheet
+            isOpen={Boolean(editingAdminEmail)}
+            onClose={() => setEditingAdminEmail(null)}
+            title="Edit Administrator Permissions"
+            subtitle={editingAdminEmail || ''}
+            icon={<ShieldCheck className="w-4 h-4" />}
+          >
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {ALL_PERM_OPTIONS.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-white/10 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingAdminPerms.includes(p.id)}
+                      onChange={() =>
+                        setEditingAdminPerms((prev) =>
+                          prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                        )
+                      }
+                    />
+                    <span className="font-medium text-slate-800 dark:text-slate-100">{p.label}</span>
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={editingAdminPerms.length === 0}
+                onClick={async () => {
+                  if (!editingAdminEmail) return;
+                  const r = await ApiSync.updateAdminPermissions({ email: editingAdminEmail, permissions: editingAdminPerms });
+                  if (r.success) {
+                    setAdminRecords(Array.isArray(r.admins) ? r.admins : []);
+                    setEditingAdminEmail(null);
+                    notifyAction('success', 'Administrator permissions updated.');
+                  } else {
+                    notifyAction('error', r.error || 'Could not update permissions.');
+                  }
+                }}
+                className="w-full min-h-[42px] rounded-xl bg-royal-600 hover:bg-royal-500 text-white font-semibold disabled:opacity-50"
+              >
+                Save Permissions
+              </button>
+            </div>
+          </IosModalSheet>
         </div>
       )}
 

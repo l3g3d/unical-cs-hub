@@ -1,5 +1,31 @@
 export type UserRole = 'student' | 'admin';
 
+export type AdminRole = 'SUPER_ADMIN' | 'ADMIN';
+
+export type AdminPermission =
+  | 'MANAGE_STUDENTS'
+  | 'MANAGE_NOTES'
+  | 'MANAGE_ASSIGNMENTS'
+  | 'VERIFY_PAYMENTS'
+  | 'MANAGE_ANNOUNCEMENTS'
+  | 'MANAGE_NOTIFICATIONS'
+  | 'VIEW_ACTIVITY'
+  | 'MANAGE_COMPLAINTS';
+
+export interface AdminRecord {
+  email: string;
+  userId: string;
+  fullName: string;
+  matricNumber?: string;
+  avatarUrl?: string;
+  role: AdminRole;
+  permissions: AdminPermission[];
+  appointedBy: string;
+  appointedAt: string;
+  status: 'ACTIVE' | 'REVOKED';
+  lastActiveAt?: string;
+}
+
 export type PaymentStatus = 'UNPAID' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface UserProfile {
@@ -8,6 +34,8 @@ export interface UserProfile {
   fullName: string;
   matricNumber: string;
   role: UserRole;
+  adminRole?: AdminRole | null;
+  adminPermissions?: AdminPermission[];
   avatarUrl?: string;
   isEmailVerified: boolean;
   paymentStatus: PaymentStatus;
@@ -159,6 +187,8 @@ export interface Complaint {
   responses: ComplaintResponse[];
 }
 
+export type AnnouncementStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'CANCELLED' | 'FAILED';
+
 export interface Announcement {
   id: string;
   title: string;
@@ -167,6 +197,32 @@ export interface Announcement {
   targetLevel: string;
   authorName: string;
   createdAt: string;
+  publishedAt?: string;
+  scheduledAnnouncementId?: string;
+}
+
+export interface ScheduledAnnouncement {
+  id: string;
+  title: string;
+  content: string;
+  priority: 'NORMAL' | 'URGENT';
+  targetLevel: string;
+  status: AnnouncementStatus;
+  scheduledForUtc: string;
+  scheduledForWat: string;
+  createdBy: string;
+  createdByEmail: string;
+  createdAt: string;
+  scheduledBy?: string;
+  scheduledAt?: string;
+  lastEditedBy?: string;
+  lastEditedAt?: string;
+  cancelledBy?: string;
+  cancelledAt?: string;
+  publishedAt?: string;
+  publishedAnnouncementId?: string;
+  lastError?: string;
+  version: number;
 }
 
 export interface CourseRepresentative {

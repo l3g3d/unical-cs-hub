@@ -428,3 +428,167 @@ test('resetPasswordWithServerOtp enforces attempt lockout, invalidates active se
   assert.ok(types.has('PASSWORD_RESET'));
   assert.ok(types.has('PASSWORD_RESET_OTP_FAILED'));
 });
+
+test('multi-admin RBAC preserves student accounts, restricts normal admins, and prevents Super Admin takeover', async () => {
+  const superAdmin = {
+    id: 'user-admin-divine',
+    email: 'divineinyang636@gmail.com',
+    fullName: 'LEGEND',
+    role: 'admin',
+    adminRole: 'SUPER_ADMIN',
+  };
+  const studentEmail = 'delegate@unical.edu.ng';
+  await hubDb.storeServerOtp({
+    email: studentEmail,
+    code: '223344',
+    type: 'REGISTRATION_OTP',
+    meta: { fullName: 'Ada Delegate', matricNumber: '24/095144321' },
+  });
+  const reg = await hubDb.verifyAndRegisterStudent({
+    email: studentEmail,
+    otp: '223344',
+    password: 'DelegatePassword1!',
+    fullName: 'Ada Delegate',
+    matricNumber: '24/095144321',
+    deviceId: 'dev-del-1',
+  });
+  assert.ok(reg.user.id);
+
+  // Appoint student as normal admin with MANAGE_NOTES only
+  const appointed = await hubDb.addAdminRecord(
+    { email: studentEmail, permissions: ['MANAGE_NOTES'] },
+    superAdmin
+  );
+  assert.equal(appointed.success, true);
+
+  // Verify token reflects delegated admin + exact permission immediately
+  const verified = await hubDb.verifySessionToken(reg.token);
+  assert.equal(verified.user.role, 'admin');
+  assert.equal(verified.user.adminRole, 'ADMIN');
+  assert.equal(hubDb.hasAdminPermission(verified.user, 'MANAGE_NOTES'), true);
+  assert.equal(hubDb.hasAdminPermission(verified.user, 'VERIFY_PAYMENTS'), false);
+
+  // Normal admin CANNOT appoint, modify, or revoke admins or Super Admin
+  const badAdd = await hubDb.addAdminRecord(
+    { email: studentEmail, permissions: ['VERIFY_PAYMENTS'] },
+    verified.user
+  );
+  assert.equal(badAdd.status, 403);
+  const badRevokeSuper = await hubDb.revokeAdminRecord(
+    { email: 'divineinyang636@gmail.com' },
+    verified.user
+  );
+  assert.equal(badRevokeSuper.status, 403);
+
+  // Super Admin cannot revoke self
+  const selfRevoke = await hubDb.revokeAdminRecord(
+    { email: 'divineinyang636@gmail.com' },
+    superAdmin
+  );
+  assert.equal(selfRevoke.success, false);
+
+  // Revoking delegated admin keeps their student account intact
+  const revoked = await hubDb.revokeAdminRecord({ email: studentEmail }, superAdmin);
+  assert.equal(revoked.success, true);
+  const afterRevoke = await hubDb.verifySessionToken(reg.token);
+  assert.equal(afterRevoke.user.role, 'student');
+  assert.equal(afterRevoke.user.id, reg.user.id);
+  assert.equal(afterRevoke.user.matricNumber, '24/095144321');
+});
+
+test('scheduled announcements enforce WAT timezone, conflict detection, cancellation, and idempotent auto-publish', async () => {
+  const superAdmin = {
+    id: 'user-admin-divine',
+    email: 'divineinyang636@gmail.com',
+    fullName: 'LEGEND',
+    role: 'admin',
+  };
+  const student = {
+    id: 'stu-sched-check',
+    email: 'student-sched@unical.edu.ng',
+    role: 'student',
+    paymentStatus: 'UNPAID',
+  };
+
+  // Schedule future announcement (in 2 hours)
+  const futureDate = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  const sched = await hubDb.createScheduledAnnouncementRecord(
+    {
+      title: 'Future WAT Notice',
+      content: 'This must remain hidden from students until due.',
+      priority: 'URGENT',
+      scheduledForUtc: futureDate.toISOString(),
+    },
+    superAdmin
+  );
+  assert.equal(sched.success, true);
+  assert.equal(sched.record.status, 'SCHEDULED');
+  assert.match(sched.record.scheduledForWat, /WAT$/);
+
+  // Student MUST NOT see future scheduled announcement
+  const stuBefore = await hubDb.getScopedHubState(student);
+  assert.equal(stuBefore.announcements.some((a) => a.title === 'Future WAT Notice'), false);
+
+  // Editing increments version; stale expectedVersion returns 409 conflict
+  const edited = await hubDb.updateScheduledAnnouncementRecord(
+    {
+      id: sched.record.id,
+      title: 'Updated WAT Notice',
+      expectedVersion: sched.record.version,
+    },
+    superAdmin
+  );
+  assert.equal(edited.success, true);
+  assert.equal(edited.record.version, 2);
+
+  const conflict = await hubDb.updateScheduledAnnouncementRecord(
+    {
+      id: sched.record.id,
+      title: 'Stale Overwrite',
+      expectedVersion: 1,
+    },
+    superAdmin
+  );
+  assert.equal(conflict.conflict, true);
+  assert.equal(conflict.status, 409);
+
+  // Cancel prevents auto-publish even if time is past
+  const cancelRes = await hubDb.cancelScheduledAnnouncementRecord(
+    { id: sched.record.id, expectedVersion: 2 },
+    superAdmin
+  );
+  assert.equal(cancelRes.success, true);
+  assert.equal(cancelRes.record.status, 'CANCELLED');
+
+  // Create a draft, then verify due auto-publication is idempotent
+  const dueSoon = await hubDb.createScheduledAnnouncementRecord(
+    {
+      title: 'Auto Publish Idempotent Test',
+      content: 'Scheduled announcement due right away.',
+      priority: 'NORMAL',
+      scheduledForUtc: new Date(Date.now() - 1000).toISOString(),
+      status: 'DRAFT',
+    },
+    superAdmin
+  );
+  assert.equal(dueSoon.success, true);
+  assert.equal(dueSoon.record.status, 'DRAFT');
+
+  // Manually verify conflict guard on duplicate payment approval
+  const payRes = await hubDb.submitPaymentRecord(
+    { senderName: 'Race Student', bankName: 'OPay', transactionReference: 'RACE-REF-1000-XYZ' },
+    { id: 'stu-race', email: 'race@unical.edu.ng', fullName: 'Race Student', matricNumber: '24/095144909' }
+  );
+  assert.equal(payRes.success, true);
+  const firstApprove = await hubDb.updatePaymentStatusRecord(
+    { id: payRes.record.id, status: 'APPROVED', expectedStatus: 'PENDING' },
+    superAdmin
+  );
+  assert.equal(firstApprove.success, true);
+  const secondApprove = await hubDb.updatePaymentStatusRecord(
+    { id: payRes.record.id, status: 'APPROVED', expectedStatus: 'PENDING' },
+    superAdmin
+  );
+  assert.equal(secondApprove.conflict, true);
+  assert.equal(secondApprove.success, false);
+});

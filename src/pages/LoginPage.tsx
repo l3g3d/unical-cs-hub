@@ -33,24 +33,35 @@ export const LoginPage: React.FC<Props> = ({
   onLoginSuccess,
   onBackToHome,
 }) => {
-  const { login, verifyDeviceOtp, resendDeviceOtp, sessionNotice, clearSessionNotice } = useAuth();
+  const {
+    login,
+    verifyDeviceOtp,
+    resendDeviceOtp,
+    sessionNotice,
+    clearSessionNotice,
+    pendingDeviceChallenge,
+    clearDeviceChallenge,
+  } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(pendingDeviceChallenge?.email || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Bound Device OTP state when logging in from an unfamiliar browser/device
-  const [deviceChallenge, setDeviceChallenge] = useState<{
-    email: string;
-    maskedEmail: string;
-    challengeToken: string;
-    message?: string;
-  } | null>(null);
+  const deviceChallenge = pendingDeviceChallenge;
   const [deviceOtp, setDeviceOtp] = useState('');
-  const [deviceCooldown, setDeviceCooldown] = useState(0);
+  const [deviceCooldown, setDeviceCooldown] = useState(() =>
+    pendingDeviceChallenge?.cooldownUntil
+      ? Math.max(0, Math.ceil((pendingDeviceChallenge.cooldownUntil - Date.now()) / 1000))
+      : 0
+  );
+  const [otpTimeLeft, setOtpTimeLeft] = useState(() =>
+    pendingDeviceChallenge?.expiresAt
+      ? Math.max(0, Math.floor((pendingDeviceChallenge.expiresAt - Date.now()) / 1000))
+      : 600
+  );
   const [deviceSuccessNotice, setDeviceSuccessNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,8 +70,23 @@ export const LoginPage: React.FC<Props> = ({
     return () => clearTimeout(t);
   }, [deviceCooldown]);
 
+  useEffect(() => {
+    if (!deviceChallenge) return;
+    const calc = () => Math.max(0, Math.floor((deviceChallenge.expiresAt - Date.now()) / 1000));
+    setOtpTimeLeft(calc());
+    const id = setInterval(() => setOtpTimeLeft(calc()), 1000);
+    return () => clearInterval(id);
+  }, [deviceChallenge?.challengeToken, deviceChallenge?.expiresAt]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!email.trim() || !password.trim()) {
       setError('Please provide both your email and password.');
       return;
@@ -73,12 +99,6 @@ export const LoginPage: React.FC<Props> = ({
     try {
       const result = await login(email, password);
       if (result.success && result.requiresDeviceVerification && result.challengeToken) {
-        setDeviceChallenge({
-          email: result.email || email.trim().toLowerCase(),
-          maskedEmail: result.maskedEmail || email.trim(),
-          challengeToken: result.challengeToken,
-          message: result.message,
-        });
         setDeviceOtp('');
         setDeviceCooldown(result.cooldownSeconds || 60);
       } else if (result.success) {
@@ -96,7 +116,11 @@ export const LoginPage: React.FC<Props> = ({
 
   const handleVerifyDeviceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!deviceChallenge) return;
+    if (!deviceChallenge || isLoading) return;
+    if (otpTimeLeft <= 0) {
+      setError('This verification code has expired. Please click Resend Code to get a new one.');
+      return;
+    }
     const digits = deviceOtp.replace(/\D/g, '');
     if (digits.length !== 6) {
       setError('Please enter the complete 6-digit security code sent to your email.');
@@ -118,7 +142,7 @@ export const LoginPage: React.FC<Props> = ({
   };
 
   const handleResendDeviceOtp = async () => {
-    if (!deviceChallenge || deviceCooldown > 0) return;
+    if (!deviceChallenge || deviceCooldown > 0 || isLoading) return;
     setError(null);
     setDeviceSuccessNotice(null);
     setIsLoading(true);
@@ -203,14 +227,22 @@ export const LoginPage: React.FC<Props> = ({
 
           {deviceChallenge ? (
             <form onSubmit={handleVerifyDeviceSubmit} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-royal-50/80 dark:bg-royal-950/40 border border-royal-200/80 dark:border-royal-800/60 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2.5">
-                <Smartphone className="w-4 h-4 text-royal-600 dark:text-royal-400 flex-shrink-0 mt-0.5" />
-                <div className="leading-relaxed">
-                  <div className="font-bold text-slate-900 dark:text-white mb-0.5">New Device Security Verification</div>
-                  <span>
-                    {deviceChallenge.message ||
-                      `Enter the 6-digit OTP sent to ${deviceChallenge.maskedEmail} to approve this device and end any prior active session.`}
-                  </span>
+              <div className="p-4 rounded-2xl bg-royal-50/80 dark:bg-royal-950/50 border border-royal-200/80 dark:border-royal-800/60 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-3">
+                <Smartphone className="w-5 h-5 text-royal-600 dark:text-royal-400 flex-shrink-0 mt-0.5" />
+                <div className="space-y-1 min-w-0 leading-relaxed">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Verify Your New Device</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Enter the 6-digit verification code sent to{' '}
+                    <span className="font-mono font-semibold text-royal-700 dark:text-royal-300">
+                      {deviceChallenge.maskedEmail}
+                    </span>
+                    . Approving this device will sign out any previous active session.
+                  </p>
+                  <div className="pt-1 flex items-center gap-1.5 text-[11px] font-semibold">
+                    <span className={otpTimeLeft <= 60 ? 'text-rose-600 dark:text-rose-400' : 'text-royal-700 dark:text-royal-300'}>
+                      {otpTimeLeft > 0 ? `Code expires in ${formatCountdown(otpTimeLeft)}` : 'Code expired — please resend a new code'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -221,25 +253,27 @@ export const LoginPage: React.FC<Props> = ({
                 <input
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
                   maxLength={6}
                   required
                   value={deviceOtp}
                   onChange={(e) => setDeviceOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="000000"
-                  className="w-full min-h-[48px] bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl px-4 py-2.5 font-mono text-center text-lg tracking-[0.35em] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
+                  className="w-full min-h-[48px] bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/10 rounded-2xl px-4 py-2.5 font-mono text-center text-lg font-bold tracking-[0.35em] text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-royal-500 transition"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={isLoading || deviceOtp.length !== 6}
+                disabled={isLoading || deviceOtp.length !== 6 || otpTimeLeft <= 0}
                 className="w-full min-h-[46px] bg-royal-600 hover:bg-royal-500 text-white font-semibold py-3 px-4 rounded-2xl text-sm shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-50 ios-press"
               >
                 {isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <>
-                    <span>Approve Device & Sign In</span>
+                    <span>Verify and Continue</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -252,20 +286,20 @@ export const LoginPage: React.FC<Props> = ({
                   onClick={handleResendDeviceOtp}
                   className="text-royal-600 dark:text-royal-400 font-semibold hover:underline disabled:opacity-50 disabled:no-underline"
                 >
-                  {deviceCooldown > 0 ? `Resend code in ${deviceCooldown}s` : 'Resend Security Code'}
+                  {deviceCooldown > 0 ? `Resend Code (${deviceCooldown}s)` : 'Resend Code'}
                 </button>
                 <button
                   type="button"
                   disabled={isLoading}
                   onClick={() => {
-                    setDeviceChallenge(null);
+                    clearDeviceChallenge();
                     setDeviceOtp('');
                     setError(null);
                     setDeviceSuccessNotice(null);
                   }}
                   className="text-slate-500 dark:text-slate-400 hover:underline font-medium"
                 >
-                  Back to password
+                  Back to Sign In
                 </button>
               </div>
             </form>

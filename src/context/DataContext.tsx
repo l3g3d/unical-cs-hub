@@ -125,13 +125,22 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     MockStore.forceSync();
     const unsubscribe = MockStore.subscribe(syncState);
-    const interval = setInterval(() => {
+    const poll = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       MockStore.initCloudSync();
-    }, 6000);
+    };
+    const interval = setInterval(poll, 10000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        MockStore.initCloudSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       unsubscribe();
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [user?.id, user?.role, user?.paymentStatus]);
 

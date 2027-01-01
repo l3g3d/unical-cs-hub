@@ -507,6 +507,64 @@ export const ApiSync = {
     return this.pushUpdate('GET_ACTIVITY_LOGS', filters);
   },
 
+  // ------------------------------------------------------------
+  // SUPER ADMIN: MULTI-ADMIN TEAM MANAGEMENT
+  // ------------------------------------------------------------
+  async fetchAdmins(): Promise<HubResponse & { admins?: any[] }> {
+    return this.pushUpdate('GET_ADMINS', {}) as any;
+  },
+
+  async addAdmin(payload: { userId?: string; email?: string; permissions: string[] }): Promise<HubResponse & { admins?: any[] }> {
+    return this.pushUpdate('ADD_ADMIN', payload) as any;
+  },
+
+  async updateAdminPermissions(payload: { email: string; permissions: string[] }): Promise<HubResponse & { admins?: any[] }> {
+    return this.pushUpdate('UPDATE_ADMIN_PERMISSIONS', payload) as any;
+  },
+
+  async revokeAdmin(email: string): Promise<HubResponse & { admins?: any[] }> {
+    return this.pushUpdate('REVOKE_ADMIN', { email }) as any;
+  },
+
+  // ------------------------------------------------------------
+  // SCHEDULED ANNOUNCEMENTS (WAT / UTC+1)
+  // ------------------------------------------------------------
+  async fetchScheduledAnnouncements(): Promise<HubResponse & { records?: any[] }> {
+    return this.pushUpdate('GET_SCHEDULED_ANNOUNCEMENTS', {}) as any;
+  },
+
+  async createScheduledAnnouncement(payload: {
+    title: string;
+    content: string;
+    priority: 'NORMAL' | 'URGENT';
+    targetLevel?: string;
+    scheduledFor: string;
+    status?: 'DRAFT' | 'SCHEDULED';
+  }): Promise<HubResponse> {
+    return this.pushUpdate('CREATE_SCHEDULED_ANNOUNCEMENT', payload);
+  },
+
+  async updateScheduledAnnouncement(payload: {
+    id: string;
+    title?: string;
+    content?: string;
+    priority?: 'NORMAL' | 'URGENT';
+    targetLevel?: string;
+    scheduledFor?: string;
+    status?: 'DRAFT' | 'SCHEDULED';
+    expectedVersion?: number;
+  }): Promise<HubResponse> {
+    return this.pushUpdate('UPDATE_SCHEDULED_ANNOUNCEMENT', payload);
+  },
+
+  async cancelScheduledAnnouncement(id: string, expectedVersion?: number): Promise<HubResponse> {
+    return this.pushUpdate('CANCEL_SCHEDULED_ANNOUNCEMENT', { id, expectedVersion });
+  },
+
+  async deleteScheduledAnnouncement(id: string): Promise<HubResponse> {
+    return this.pushUpdate('DELETE_SCHEDULED_ANNOUNCEMENT', { id });
+  },
+
   async runAdminAiAction<T = any>(action: string, payload: Record<string, any>): Promise<HubResponse<T> & Record<string, any>> {
     try {
       const token = this.getAuthToken();

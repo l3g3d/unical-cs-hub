@@ -4,6 +4,7 @@
 
 import {
   ADMIN_EMAIL,
+  hasAdminPermission,
   verifySessionToken,
   getScopedHubState,
   getUploadedFile,
@@ -32,8 +33,18 @@ import {
   updateAssignmentRecord,
   deleteAssignmentRecord,
   publishAnnouncementRecord,
+  updateAnnouncementRecord,
   deleteAnnouncementRecord,
+  listScheduledAnnouncements,
+  createScheduledAnnouncementRecord,
+  updateScheduledAnnouncementRecord,
+  cancelScheduledAnnouncementRecord,
+  deleteScheduledAnnouncementRecord,
   markAnnouncementsReadRecord,
+  listAdminRecords,
+  addAdminRecord,
+  updateAdminPermissionsRecord,
+  revokeAdminRecord,
   updateCourseRepRecord,
   submitPaymentRecord,
   updatePaymentStatusRecord,
@@ -92,7 +103,10 @@ async function handleEvent(event) {
     }
 
     const callerUser = authResult?.user || null;
-    const isAdmin = Boolean(callerUser && callerUser.role === 'admin' && callerUser.email?.toLowerCase() === ADMIN_EMAIL);
+    const isSuperAdmin = Boolean(
+      callerUser && callerUser.email?.toLowerCase() === ADMIN_EMAIL
+    );
+    const isAdmin = Boolean(callerUser && (isSuperAdmin || callerUser.role === 'admin'));
 
     // --------------------------------------------------------
     // GET: File Download OR Scoped Central State Sync
@@ -384,7 +398,7 @@ async function handleEvent(event) {
       return jsonResponse(res.success ? 200 : 400, res);
     }
 
-    // --- STRICT ADMIN-ONLY ENDPOINTS ---
+    // --- STRICT ADMIN-ONLY ENDPOINTS WITH GRANULAR PERMISSIONS ---
     if (!isAdmin) {
       return jsonResponse(403, {
         success: false,
@@ -392,91 +406,196 @@ async function handleEvent(event) {
       });
     }
 
+    const requirePerm = (perm) => {
+      if (!isSuperAdmin && !hasAdminPermission(callerUser, perm)) {
+        return jsonResponse(403, {
+          success: false,
+          error: `Forbidden: Your admin account lacks the "${perm}" permission.`,
+        });
+      }
+      return null;
+    };
+
+    const requireSuperAdmin = () => {
+      if (!isSuperAdmin) {
+        return jsonResponse(403, {
+          success: false,
+          error: 'Forbidden: Only the Super Admin can perform this action.',
+        });
+      }
+      return null;
+    };
+
     let result;
+    let denied;
     switch (action) {
+      // --- SUPER ADMIN ONLY: MULTI-ADMIN TEAM MANAGEMENT ---
+      case 'GET_ADMINS':
+        if ((denied = requireSuperAdmin())) return denied;
+        result = await listAdminRecords(callerUser);
+        break;
+      case 'ADD_ADMIN':
+        if ((denied = requireSuperAdmin())) return denied;
+        result = await addAdminRecord(data, callerUser);
+        break;
+      case 'UPDATE_ADMIN_PERMISSIONS':
+        if ((denied = requireSuperAdmin())) return denied;
+        result = await updateAdminPermissionsRecord(data, callerUser);
+        break;
+      case 'REVOKE_ADMIN':
+        if ((denied = requireSuperAdmin())) return denied;
+        result = await revokeAdminRecord(data, callerUser);
+        break;
+
+      // --- ACTIVITY & STATS ---
       case 'GET_STATS':
+        if ((denied = requirePerm('VIEW_ACTIVITY'))) return denied;
         result = { success: true, stats: await getPlatformStats() };
         break;
       case 'GET_ACTIVITY_LOGS':
+        if ((denied = requirePerm('VIEW_ACTIVITY'))) return denied;
         result = await getActivityLogsForAdmin(data || {});
         break;
+
+      // --- NOTES & COURSES ---
       case 'UPDATE_COURSE':
+        if ((denied = requirePerm('MANAGE_NOTES'))) return denied;
         result = await updateCourse(data, callerUser);
         break;
       case 'UPLOAD_NOTE':
       case 'ADD_NOTE':
+        if ((denied = requirePerm('MANAGE_NOTES'))) return denied;
         result = await uploadNoteRecord(data, callerUser);
         break;
       case 'UPDATE_NOTE':
+        if ((denied = requirePerm('MANAGE_NOTES'))) return denied;
         result = await updateNoteRecord(data, callerUser);
         break;
       case 'DELETE_NOTE':
+        if ((denied = requirePerm('MANAGE_NOTES'))) return denied;
         result = await deleteNoteRecord(data.id, callerUser);
         break;
+
+      // --- ASSIGNMENTS, TIMETABLE & VENUES ---
       case 'ADD_TIMETABLE':
       case 'ADD_TIMETABLE_CLASS':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await addTimetableClassRecord(data, callerUser);
         break;
       case 'EDIT_TIMETABLE':
       case 'UPDATE_TIMETABLE_CLASS':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await updateTimetableClassRecord(data, callerUser);
         break;
       case 'DELETE_TIMETABLE':
       case 'DELETE_TIMETABLE_CLASS':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await deleteTimetableClassRecord(data.id, callerUser);
         break;
       case 'UPDATE_VENUE':
       case 'CHANGE_VENUE':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await updateVenueRecord(data, callerUser);
         break;
       case 'CREATE_ASSIGNMENT':
       case 'ADD_ASSIGNMENT':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await createAssignmentRecord(data, callerUser);
         break;
       case 'UPDATE_ASSIGNMENT':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await updateAssignmentRecord(data, callerUser);
         break;
       case 'DELETE_ASSIGNMENT':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await deleteAssignmentRecord(data.id, callerUser);
         break;
-      case 'PUBLISH_ANNOUNCEMENT':
-      case 'ADD_ANNOUNCEMENT':
-        result = await publishAnnouncementRecord(data, callerUser);
-        break;
-      case 'DELETE_ANNOUNCEMENT':
-        result = await deleteAnnouncementRecord(data.id, callerUser);
-        break;
-      case 'UPDATE_COURSE_REP':
-        result = await updateCourseRepRecord(data, callerUser);
-        break;
       case 'GRADE_SUBMISSION':
+        if ((denied = requirePerm('MANAGE_ASSIGNMENTS'))) return denied;
         result = await gradeSubmissionRecord(data, callerUser);
         break;
+
+      // --- ANNOUNCEMENTS & SCHEDULED ANNOUNCEMENTS ---
+      case 'PUBLISH_ANNOUNCEMENT':
+      case 'ADD_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await publishAnnouncementRecord(data, callerUser);
+        break;
+      case 'UPDATE_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await updateAnnouncementRecord(data, callerUser);
+        break;
+      case 'DELETE_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await deleteAnnouncementRecord(data.id, callerUser);
+        break;
+      case 'GET_SCHEDULED_ANNOUNCEMENTS':
+        if (!isSuperAdmin && !hasAdminPermission(callerUser, 'MANAGE_ANNOUNCEMENTS') && !hasAdminPermission(callerUser, 'MANAGE_NOTIFICATIONS')) {
+          return jsonResponse(403, { success: false, error: 'Forbidden: Missing announcement management permission.' });
+        }
+        result = await listScheduledAnnouncements();
+        break;
+      case 'CREATE_SCHEDULED_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await createScheduledAnnouncementRecord(data, callerUser);
+        break;
+      case 'UPDATE_SCHEDULED_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await updateScheduledAnnouncementRecord(data, callerUser);
+        break;
+      case 'CANCEL_SCHEDULED_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await cancelScheduledAnnouncementRecord(data, callerUser);
+        break;
+      case 'DELETE_SCHEDULED_ANNOUNCEMENT':
+        if ((denied = requirePerm('MANAGE_ANNOUNCEMENTS'))) return denied;
+        result = await deleteScheduledAnnouncementRecord(data.id, callerUser);
+        break;
+
+      // --- PAYMENTS ---
       case 'UPDATE_PAYMENT_STATUS':
+        if ((denied = requirePerm('VERIFY_PAYMENTS'))) return denied;
         result = await updatePaymentStatusRecord(data, callerUser);
         break;
+
+      // --- STUDENTS ---
       case 'UPDATE_USER_ACCESS':
+        if ((denied = requirePerm('MANAGE_STUDENTS'))) return denied;
         result = await updateUserAccessRecord(data, callerUser);
         break;
       case 'UPDATE_USER_BAN':
+        if ((denied = requirePerm('MANAGE_STUDENTS'))) return denied;
         result = await updateUserBanRecord(data, callerUser);
         break;
+
+      // --- COMPLAINTS / HELPDESK ---
       case 'REPLY_COMPLAINT':
+        if ((denied = requirePerm('MANAGE_COMPLAINTS'))) return denied;
         result = await replyComplaintRecord(data, callerUser);
         break;
       case 'UPDATE_COMPLAINT_STATUS':
+        if ((denied = requirePerm('MANAGE_COMPLAINTS'))) return denied;
         result = await updateComplaintStatusRecord(data, callerUser);
         break;
+
+      // --- SUPER ADMIN ONLY: CRITICAL SETTINGS ---
+      case 'UPDATE_COURSE_REP':
+        if ((denied = requireSuperAdmin())) return denied;
+        result = await updateCourseRepRecord(data, callerUser);
+        break;
       case 'UPDATE_SERVER_SECRETS':
+        if ((denied = requireSuperAdmin())) return denied;
         result = await updateServerSecrets(data, callerUser);
         break;
       case 'SET_KEY': {
+        if ((denied = requireSuperAdmin())) return denied;
         const targetKey = payload.key || data.key;
         const targetVal = data.data !== undefined ? data.data : data;
         result = await setFullKey(targetKey, targetVal, callerUser);
         break;
       }
       case 'FULL_SYNC': {
+        if ((denied = requireSuperAdmin())) return denied;
         for (const [k, v] of Object.entries(data)) {
           await setFullKey(k, v, callerUser);
         }
@@ -487,7 +606,7 @@ async function handleEvent(event) {
         return jsonResponse(400, { success: false, error: `Unsupported action: "${action}"` });
     }
 
-    return jsonResponse(result?.success ? 200 : 400, result);
+    return jsonResponse(result?.status || (result?.success ? 200 : result?.conflict ? 409 : 400), result);
   } catch (err) {
     console.error('[hub-sync] Internal error:', err);
     return jsonResponse(500, {

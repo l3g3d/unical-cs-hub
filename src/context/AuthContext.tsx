@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, PaymentStatus } from '../types';
+import { UserProfile, PaymentStatus, AdminPermission } from '../types';
 import { EmailService } from '../lib/emailService';
 import { ApiSync } from '../lib/apiSync';
 import { MockStore } from '../lib/mockStore';
@@ -10,18 +10,44 @@ import { MockStore } from '../lib/mockStore';
 // ============================================================
 
 export const ADMIN_EMAIL = 'divineinyang636@gmail.com';
+const DEVICE_CHALLENGE_KEY = 'unical_hub_device_challenge';
+
+export interface PendingDeviceChallenge {
+  email: string;
+  maskedEmail: string;
+  challengeToken: string;
+  message?: string;
+  expiresAt: number;
+  cooldownUntil?: number;
+}
+
+export const isSuperAdminUser = (user: UserProfile | null): boolean => {
+  if (!user) return false;
+  return user.email.trim().toLowerCase() === ADMIN_EMAIL;
+};
 
 export const isAdminUser = (user: UserProfile | null): boolean => {
   if (!user) return false;
-  return user.role === 'admin' && user.email.trim().toLowerCase() === ADMIN_EMAIL;
+  return isSuperAdminUser(user) || user.role === 'admin' || user.adminRole === 'ADMIN';
+};
+
+export const hasPermissionForUser = (user: UserProfile | null, perm: AdminPermission): boolean => {
+  if (!user) return false;
+  if (isSuperAdminUser(user) || user.adminRole === 'SUPER_ADMIN') return true;
+  if (user.role !== 'admin') return false;
+  return Array.isArray(user.adminPermissions) && user.adminPermissions.includes(perm);
 };
 
 interface AuthContextType {
   user: UserProfile | null;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
+  hasPermission: (perm: AdminPermission) => boolean;
   isLoading: boolean;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
+  pendingDeviceChallenge: PendingDeviceChallenge | null;
+  clearDeviceChallenge: () => void;
   registeredUsers: UserProfile[];
   login: (
     email: string,
@@ -93,6 +119,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [registeredUsers, setRegisteredUsers] = useState<UserProfile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [pendingDeviceChallenge, setPendingDeviceChallenge] = useState<PendingDeviceChallenge | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(DEVICE_CHALLENGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as PendingDeviceChallenge;
+      if (parsed?.challengeToken && parsed?.expiresAt && parsed.expiresAt > Date.now()) {
+        return parsed;
+      }
+      sessionStorage.removeItem(DEVICE_CHALLENGE_KEY);
+    } catch {}
+    return null;
+  });
+
+  const saveDeviceChallenge = (challenge: PendingDeviceChallenge | null) => {
+    setPendingDeviceChallenge(challenge);
+    try {
+      if (challenge) {
+        sessionStorage.setItem(DEVICE_CHALLENGE_KEY, JSON.stringify(challenge));
+      } else {
+        sessionStorage.removeItem(DEVICE_CHALLENGE_KEY);
+      }
+    } catch {}
+  };
+
+  const clearDeviceChallenge = () => saveDeviceChallenge(null);
 
   const [otpStore, setOtpStore] = useState<
     Record<string, { expiresAt: number; delivered?: boolean; meta?: { fullName?: string; matricNumber?: string } }>
@@ -162,44 +213,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!Array.isArray(hub.users)) return;
 
-      const isCurAdmin = Boolean(cur && cur.email?.trim().toLowerCase() === ADMIN_EMAIL);
+      const isCurAdmin = Boolean(cur && (cur.email?.trim().toLowerCase() === ADMIN_EMAIL || cur.role === 'admin'));
       const remoteUsers: UserProfile[] = sanitizeUsers(hub.users);
 
-      if (isCurAdmin) {
+      if (isCurAdmin && remoteUsers.length > 1) {
         setRegisteredUsers(remoteUsers);
         localStorage.setItem('unical_hub_registered_users', JSON.stringify(remoteUsers));
       } else if (cur) {
         const updatedList = sanitizeUsers(
           remoteUsers.filter((u) => u.id === cur.id || u.email.toLowerCase() === cur.email?.toLowerCase())
         );
-        setRegisteredUsers(updatedList);
+        if (updatedList.length > 0) setRegisteredUsers(updatedList);
       }
 
       if (cur) {
         const match = remoteUsers.find((u) => u.id === cur.id || u.email.toLowerCase() === cur.email?.toLowerCase());
         if (match) {
-          if (match.isBanned && cur.role !== 'admin') {
+          const matchIsSuper = match.email?.trim().toLowerCase() === ADMIN_EMAIL;
+          if (match.isBanned && !matchIsSuper) {
             ApiSync.setAuthToken(null);
             setUser(null);
             localStorage.removeItem('unical_hub_current_user');
             MockStore.clearPersonalDataOnLogout();
             setSessionNotice(`Account suspended (${match.banReason || 'Contact administrator'}).`);
-          } else if (
-            match.paymentStatus !== cur.paymentStatus ||
-            match.isBanned !== cur.isBanned ||
-            match.fullName !== cur.fullName ||
-            match.avatarUrl !== cur.avatarUrl
-          ) {
-            const updatedCur = {
-              ...cur,
-              fullName: match.fullName,
-              avatarUrl: match.avatarUrl,
-              paymentStatus: match.paymentStatus,
-              isBanned: match.isBanned,
-            };
-            if (updatedCur.email.toLowerCase() === ADMIN_EMAIL) updatedCur.role = 'admin';
-            setUser(updatedCur);
-            localStorage.setItem('unical_hub_current_user', JSON.stringify(updatedCur));
+          } else {
+            const nextRole = matchIsSuper ? 'admin' : (match.role || cur.role);
+            const nextAdminRole = matchIsSuper ? 'SUPER_ADMIN' : (match.adminRole ?? cur.adminRole ?? null);
+            const nextPerms = matchIsSuper ? cur.adminPermissions : (match.adminPermissions ?? cur.adminPermissions ?? []);
+            const permsChanged = JSON.stringify(nextPerms || []) !== JSON.stringify(cur.adminPermissions || []);
+            if (
+              match.paymentStatus !== cur.paymentStatus ||
+              match.isBanned !== cur.isBanned ||
+              match.fullName !== cur.fullName ||
+              match.avatarUrl !== cur.avatarUrl ||
+              nextRole !== cur.role ||
+              nextAdminRole !== cur.adminRole ||
+              permsChanged
+            ) {
+              const updatedCur: UserProfile = {
+                ...cur,
+                fullName: match.fullName,
+                avatarUrl: match.avatarUrl,
+                paymentStatus: match.paymentStatus,
+                isBanned: match.isBanned,
+                role: nextRole,
+                adminRole: nextAdminRole,
+                adminPermissions: nextPerms,
+              };
+              setUser(updatedCur);
+              localStorage.setItem('unical_hub_current_user', JSON.stringify(updatedCur));
+            }
           }
         }
       }
@@ -241,8 +304,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const parsed = JSON.parse(activeSessionRaw);
         if (parsed.email && parsed.email.trim().toLowerCase() === ADMIN_EMAIL) {
           parsed.role = 'admin';
+          parsed.adminRole = 'SUPER_ADMIN';
+        } else if (parsed.role === 'admin' && parsed.adminRole === 'ADMIN') {
+          parsed.role = 'admin';
         } else {
           parsed.role = 'student';
+          parsed.adminRole = null;
+          parsed.adminPermissions = [];
         }
         setUser(parsed);
       } else {
@@ -268,11 +336,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const completeAuthenticatedSession = async (rawUser: any, emailForAdminCheck: string) => {
-    const isTryingAdmin = emailForAdminCheck.trim().toLowerCase() === ADMIN_EMAIL;
+    const isOwner = emailForAdminCheck.trim().toLowerCase() === ADMIN_EMAIL;
+    const isDelegated = !isOwner && (rawUser?.role === 'admin' || rawUser?.adminRole === 'ADMIN');
     const authedUser: UserProfile = {
       ...rawUser,
-      role: isTryingAdmin ? 'admin' : 'student',
+      role: isOwner || isDelegated ? 'admin' : 'student',
+      adminRole: isOwner ? 'SUPER_ADMIN' : isDelegated ? 'ADMIN' : null,
+      adminPermissions: Array.isArray(rawUser?.adminPermissions) ? rawUser.adminPermissions : [],
     };
+    saveDeviceChallenge(null);
     setSessionNotice(null);
     localStorage.setItem('unical_hub_current_user', JSON.stringify(authedUser));
     MockStore.resetSessionForUser(authedUser.email);
@@ -282,20 +354,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (email: string, pass: string) => {
-    setIsLoading(true);
+    // CRITICAL FIX: Never toggle global `isLoading` during login(), because App.tsx unmounts
+    // LoginPage while isLoading=true — wiping the new-device OTP challenge state!
     try {
       const normalizedEmail = email.trim().toLowerCase();
       const serverLogin = await ApiSync.login(normalizedEmail, pass);
 
-      if (serverLogin.success && serverLogin.requiresDeviceVerification) {
+      if (serverLogin.success && serverLogin.requiresDeviceVerification && serverLogin.challengeToken) {
+        const challenge: PendingDeviceChallenge = {
+          email: serverLogin.email || normalizedEmail,
+          maskedEmail: serverLogin.maskedEmail || normalizedEmail,
+          challengeToken: serverLogin.challengeToken,
+          message: serverLogin.message,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+          cooldownUntil: Date.now() + (serverLogin.cooldownSeconds || 60) * 1000,
+        };
+        saveDeviceChallenge(challenge);
         return {
           success: true,
           requiresDeviceVerification: true,
-          email: serverLogin.email || normalizedEmail,
-          maskedEmail: serverLogin.maskedEmail,
-          challengeToken: serverLogin.challengeToken,
+          email: challenge.email,
+          maskedEmail: challenge.maskedEmail,
+          challengeToken: challenge.challengeToken,
           cooldownSeconds: serverLogin.cooldownSeconds || 60,
-          message: serverLogin.message,
+          message: challenge.message,
         };
       }
 
@@ -324,13 +406,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     } catch (err: any) {
       return { success: false, error: err.message || 'Login failed.' };
-    } finally {
-      setIsLoading(false);
     }
   };
 
   const verifyDeviceOtp = async (email: string, otp: string, challengeToken: string) => {
-    setIsLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
       const res = await ApiSync.verifyDeviceOtp(normalizedEmail, otp, challengeToken);
@@ -341,8 +420,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: res.error || 'Could not verify new device code.' };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Device verification failed.' };
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -354,6 +431,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         retryAfterSeconds: res.retryAfterSeconds,
         error: res.error || 'Could not resend security code.',
       };
+    }
+    if (pendingDeviceChallenge) {
+      saveDeviceChallenge({
+        ...pendingDeviceChallenge,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        cooldownUntil: Date.now() + (res.cooldownSeconds || 60) * 1000,
+      });
     }
     return { success: true, cooldownSeconds: res.cooldownSeconds || 60 };
   };
@@ -715,16 +799,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const isSuperAdmin = isSuperAdminUser(user);
   const isAdmin = isAdminUser(user);
+  const hasPermission = (perm: AdminPermission) => hasPermissionForUser(user, perm);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         isAdmin,
+        isSuperAdmin,
+        hasPermission,
         isLoading,
         sessionNotice,
         clearSessionNotice: () => setSessionNotice(null),
+        pendingDeviceChallenge,
+        clearDeviceChallenge,
         registeredUsers,
         login,
         verifyDeviceOtp,

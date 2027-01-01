@@ -17,6 +17,16 @@ import {
 } from './supabaseAdmin.js';
 
 export const ADMIN_EMAIL = 'divineinyang636@gmail.com';
+export const ALL_ADMIN_PERMISSIONS = [
+  'MANAGE_STUDENTS',
+  'MANAGE_NOTES',
+  'MANAGE_ASSIGNMENTS',
+  'VERIFY_PAYMENTS',
+  'MANAGE_ANNOUNCEMENTS',
+  'MANAGE_NOTIFICATIONS',
+  'VIEW_ACTIVITY',
+  'MANAGE_COMPLAINTS',
+];
 const STORE_NAME = 'unical_hub_global_db';
 const FILE_STORE_NAME = 'unical_hub_files';
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
@@ -858,14 +868,54 @@ function base64UrlDecode(str) {
   return Buffer.from(padded, 'base64').toString('utf8');
 }
 
+async function getAdminAccessForEmail(store, email) {
+  const norm = String(email || '').trim().toLowerCase();
+  if (!norm) return { isAdmin: false, isSuperAdmin: false, adminRole: null, adminPermissions: [] };
+  if (norm === ADMIN_EMAIL) {
+    return {
+      isAdmin: true,
+      isSuperAdmin: true,
+      adminRole: 'SUPER_ADMIN',
+      adminPermissions: [...ALL_ADMIN_PERMISSIONS],
+    };
+  }
+  const adminsMap = await readKey(store, 'private_admins', {});
+  const rec = adminsMap?.[norm];
+  if (rec && rec.status === 'ACTIVE') {
+    const perms = Array.isArray(rec.permissions)
+      ? rec.permissions.filter((p) => ALL_ADMIN_PERMISSIONS.includes(p))
+      : [];
+    return {
+      isAdmin: true,
+      isSuperAdmin: false,
+      adminRole: 'ADMIN',
+      adminPermissions: perms,
+    };
+  }
+  return { isAdmin: false, isSuperAdmin: false, adminRole: null, adminPermissions: [] };
+}
+
+export function hasAdminPermission(user, perm) {
+  if (!user) return false;
+  const norm = String(user.email || '').trim().toLowerCase();
+  if (norm === ADMIN_EMAIL || user.adminRole === 'SUPER_ADMIN') return true;
+  if (user.role !== 'admin') return false;
+  if (!perm) return true;
+  const perms = Array.isArray(user.adminPermissions) ? user.adminPermissions : [];
+  return perms.includes(perm);
+}
+
 export async function signSessionToken(user, sessionId) {
   const store = await ensureInitialized();
   const secret = await getSigningSecret(store);
   const now = Date.now();
+  const normEmail = user.email.trim().toLowerCase();
+  const access = await getAdminAccessForEmail(store, normEmail);
   const payload = {
     sub: user.id,
-    email: user.email.trim().toLowerCase(),
-    role: user.email.trim().toLowerCase() === ADMIN_EMAIL ? 'admin' : 'student',
+    email: normEmail,
+    role: access.isAdmin ? 'admin' : 'student',
+    adminRole: access.adminRole,
     ...(sessionId ? { sid: sessionId } : {}),
     iat: now,
     exp: now + TOKEN_TTL_MS,
@@ -914,14 +964,16 @@ export async function verifySessionToken(rawHeaderOrToken) {
     readKey(store, 'private_security', {}),
   ]);
   const normEmail = payload.email.trim().toLowerCase();
-  const isAdmin = normEmail === ADMIN_EMAIL;
+  const access = await getAdminAccessForEmail(store, normEmail);
+  const isSuperAdmin = access.isSuperAdmin;
+  const isAdmin = access.isAdmin;
   let user = users.find((u) => u.email?.trim().toLowerCase() === normEmail);
-  if (!user && isAdmin) {
+  if (!user && isSuperAdmin) {
     user = { ...INITIAL_ADMIN_USER };
   }
   if (!user) return null;
 
-  if (user.isBanned && !isAdmin) {
+  if (user.isBanned && !isSuperAdmin) {
     return { banned: true, banReason: user.banReason || 'Account suspended', user: null };
   }
 
@@ -968,6 +1020,8 @@ export async function verifySessionToken(rawHeaderOrToken) {
     user: {
       ...user,
       role: isAdmin ? 'admin' : 'student',
+      adminRole: access.adminRole,
+      adminPermissions: access.adminPermissions,
     },
   };
 }
@@ -1494,9 +1548,12 @@ export async function loginUser({ email, password, deviceId }) {
   await writeKey(store, 'private_security', securityMap);
 
   const nowIso = new Date().toISOString();
+  const access = await getAdminAccessForEmail(store, normEmail);
   const updatedUser = {
     ...target,
-    role: isAdminEmail ? 'admin' : 'student',
+    role: access.isAdmin ? 'admin' : 'student',
+    adminRole: access.adminRole,
+    adminPermissions: access.adminPermissions,
     lastLoginAt: nowIso,
     lastActiveAt: nowIso,
     loginCount: (target.loginCount || 0) + 1,
@@ -1635,9 +1692,12 @@ export async function verifyNewDeviceOtp({ email, otp, deviceId, challengeToken 
   await deleteServerOtpRecord(store, normEmail, 'DEVICE_VERIFICATION_OTP');
 
   const nowIso = new Date().toISOString();
+  const deviceAccess = await getAdminAccessForEmail(store, normEmail);
   const updatedUser = {
     ...target,
-    role: normEmail === ADMIN_EMAIL ? 'admin' : 'student',
+    role: deviceAccess.isAdmin ? 'admin' : 'student',
+    adminRole: deviceAccess.adminRole,
+    adminPermissions: deviceAccess.adminPermissions,
     lastLoginAt: nowIso,
     lastActiveAt: nowIso,
     loginCount: (target.loginCount || 0) + 1,
@@ -1923,6 +1983,8 @@ function normalizeAdminDisplayName(name, fallback = 'LEGEND') {
 
 export async function getScopedHubState(callerUser, sinceVersion = 0) {
   const store = await ensureInitialized();
+  // Idempotently auto-publish any due scheduled announcements before serving state
+  await publishDueScheduledAnnouncements(store);
   const meta = await readKey(store, 'meta', { initialized: true, version: 1, updatedAt: new Date().toISOString() });
 
   if (sinceVersion && Number(sinceVersion) === Number(meta.version)) {
@@ -1967,7 +2029,10 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
 
   const callerId = callerUser.id;
   const callerEmail = callerUser.email.trim().toLowerCase();
-  const isAdmin = callerUser.role === 'admin' && callerEmail === ADMIN_EMAIL;
+  const access = await getAdminAccessForEmail(store, callerEmail);
+  const isSuperAdmin = access.isSuperAdmin;
+  const isAdmin = access.isAdmin;
+  const perms = new Set(access.adminPermissions);
   const isApproved = isAdmin || callerUser.paymentStatus === 'APPROVED';
 
   // Redact note download URLs for unpaid students at backend level!
@@ -1979,13 +2044,21 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
         locked: true,
       }));
 
-  const [users, payments, submissions, complaints, auditLogs, readAnnouncementsMap] = await Promise.all([
+  const canSeeAllUsers = isSuperAdmin || perms.has('MANAGE_STUDENTS') || perms.has('VERIFY_PAYMENTS') || perms.has('VIEW_ACTIVITY');
+  const canSeeAllPayments = isSuperAdmin || perms.has('VERIFY_PAYMENTS');
+  const canSeeAllSubmissions = isSuperAdmin || perms.has('MANAGE_ASSIGNMENTS');
+  const canSeeAllComplaints = isSuperAdmin || perms.has('MANAGE_COMPLAINTS');
+  const canSeeScheduled = isSuperAdmin || perms.has('MANAGE_ANNOUNCEMENTS') || perms.has('MANAGE_NOTIFICATIONS');
+
+  const [users, payments, submissions, complaints, auditLogs, readAnnouncementsMap, adminsMap, scheduledRaw] = await Promise.all([
     readKey(store, 'users', [INITIAL_ADMIN_USER]),
     readKey(store, 'payments', []),
     readKey(store, 'submissions', []),
     readKey(store, 'complaints', []),
     isAdmin ? readKey(store, 'auditLogs', []) : Promise.resolve([]),
     readKey(store, 'private_read_announcements', {}),
+    isSuperAdmin ? readKey(store, 'private_admins', {}) : Promise.resolve({}),
+    canSeeScheduled ? readKey(store, 'scheduled_announcements', []) : Promise.resolve([]),
   ]);
 
   const normalizedCourseRep = courseRep
@@ -1998,11 +2071,23 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
       }))
     : announcements;
   const normalizedUsers = Array.isArray(users)
-    ? users.map((u) =>
-        u.role === 'admin' || u.email?.trim().toLowerCase() === ADMIN_EMAIL
-          ? { ...u, fullName: normalizeAdminDisplayName(u.fullName, 'LEGEND') }
-          : u
-      )
+    ? users.map((u) => {
+        const uEmail = u.email?.trim().toLowerCase();
+        if (uEmail === ADMIN_EMAIL) {
+          return {
+            ...u,
+            fullName: normalizeAdminDisplayName(u.fullName, 'LEGEND'),
+            role: 'admin',
+            adminRole: 'SUPER_ADMIN',
+            adminPermissions: [...ALL_ADMIN_PERMISSIONS],
+          };
+        }
+        const aRec = isSuperAdmin ? adminsMap?.[uEmail] : null;
+        if (aRec && aRec.status === 'ACTIVE') {
+          return { ...u, role: 'admin', adminRole: 'ADMIN', adminPermissions: aRec.permissions || [] };
+        }
+        return u;
+      })
     : users;
 
   const validAnnouncementIds = new Set(normalizedAnnouncements.map((a) => a.id));
@@ -2011,8 +2096,9 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
     : [];
 
   if (isAdmin) {
-    const secrets = await getServerSecrets();
-    const supa = getSupabaseServerConfig();
+    const secrets = isSuperAdmin ? await getServerSecrets() : null;
+    const supa = isSuperAdmin ? getSupabaseServerConfig() : null;
+    const adminRecords = isSuperAdmin ? await buildAdminRecordsList(store, normalizedUsers, adminsMap) : undefined;
     return {
       unchanged: false,
       version: meta.version,
@@ -2025,18 +2111,36 @@ export async function getScopedHubState(callerUser, sinceVersion = 0) {
       assignments,
       announcements: normalizedAnnouncements,
       readAnnouncementIds,
-      users: normalizedUsers,
-      payments,
-      submissions,
-      complaints,
+      ...(canSeeScheduled ? { scheduledAnnouncements: Array.isArray(scheduledRaw) ? scheduledRaw : [] } : {}),
+      ...(isSuperAdmin ? { adminRecords } : {}),
+      users: canSeeAllUsers
+        ? normalizedUsers
+        : normalizedUsers.filter((u) => u.id === callerId || u.email?.trim().toLowerCase() === callerEmail),
+      payments: canSeeAllPayments
+        ? payments
+        : payments.filter((p) => p.studentId === callerId || p.studentEmail?.trim().toLowerCase() === callerEmail),
+      submissions: canSeeAllSubmissions
+        ? submissions
+        : submissions.filter(
+            (s) => s.studentId === callerId || s.studentEmail?.trim().toLowerCase() === callerEmail
+          ),
+      complaints: canSeeAllComplaints
+        ? complaints
+        : complaints.filter(
+            (c) => c.studentId === callerId || c.studentEmail?.trim().toLowerCase() === callerEmail
+          ),
       auditLogs,
-      serverConfigStatus: {
-        geminiConfigured: Boolean(secrets.geminiApiKey),
-        geminiSource: secrets.geminiSource,
-        brevoConfigured: Boolean(secrets.brevoApiKey),
-        brevoSource: secrets.brevoSource,
-        supabaseConfigured: Boolean(supa.enabled),
-      },
+      ...(isSuperAdmin && secrets && supa
+        ? {
+            serverConfigStatus: {
+              geminiConfigured: Boolean(secrets.geminiApiKey),
+              geminiSource: secrets.geminiSource,
+              brevoConfigured: Boolean(secrets.brevoApiKey),
+              brevoSource: secrets.brevoSource,
+              supabaseConfigured: Boolean(supa.enabled),
+            },
+          }
+        : {}),
     };
   }
 
@@ -3142,11 +3246,29 @@ export async function submitPaymentRecord(input, callerUser) {
   }
 }
 
-export async function updatePaymentStatusRecord({ id, status, rejectionReason }, adminUser) {
+export async function updatePaymentStatusRecord({ id, status, rejectionReason, expectedStatus }, adminUser) {
   const store = await ensureInitialized();
   const payments = await readKey(store, 'payments', []);
-  let matchedPayment = null;
+  const target = payments.find((p) => p.id === id);
+  if (!target) return { success: false, error: 'Payment record not found.' };
 
+  // Optimistic concurrency guard: prevent duplicate/conflicting verification by two admins
+  if (expectedStatus && target.status !== expectedStatus) {
+    return {
+      success: false,
+      conflict: true,
+      error: `This payment was already updated to ${target.status}${target.approvedBy ? ` by ${target.approvedBy}` : ''}. Refreshing latest data.`,
+    };
+  }
+  if (!expectedStatus && target.status === status) {
+    return {
+      success: false,
+      conflict: true,
+      error: `Payment is already marked ${status}${target.approvedBy ? ` by ${target.approvedBy}` : ''}.`,
+    };
+  }
+
+  let matchedPayment = null;
   const nextPayments = payments.map((p) => {
     if (p.id === id) {
       matchedPayment = {
@@ -3154,13 +3276,13 @@ export async function updatePaymentStatusRecord({ id, status, rejectionReason },
         status,
         ...(rejectionReason ? { rejectionReason } : {}),
         ...(status === 'APPROVED' ? { approvedBy: adminUser.fullName, approvedAt: new Date().toISOString() } : {}),
+        updatedBy: adminUser?.fullName || 'LEGEND',
+        updatedAt: new Date().toISOString(),
       };
       return matchedPayment;
     }
     return p;
   });
-
-  if (!matchedPayment) return { success: false, error: 'Payment record not found.' };
   await writeKey(store, 'payments', nextPayments);
 
   const users = await readKey(store, 'users', []);
@@ -3662,5 +3784,461 @@ export async function setFullKey(key, value, adminUser) {
   );
   const meta = await bumpVersion(store);
   return { success: true, meta };
+}
+
+// ============================================================
+// SUPER ADMIN & MULTI-ADMIN MANAGEMENT (PRIVATE BLOB, ADDITIVE)
+// ============================================================
+async function buildAdminRecordsList(_store, users, adminsMap) {
+  const list = [];
+  const ownerUser = users.find((u) => u.email?.trim().toLowerCase() === ADMIN_EMAIL) || INITIAL_ADMIN_USER;
+  list.push({
+    email: ADMIN_EMAIL,
+    userId: ownerUser.id || 'user-admin-divine',
+    fullName: normalizeAdminDisplayName(ownerUser.fullName, 'LEGEND'),
+    matricNumber: ownerUser.matricNumber,
+    avatarUrl: ownerUser.avatarUrl,
+    role: 'SUPER_ADMIN',
+    permissions: [...ALL_ADMIN_PERMISSIONS],
+    appointedBy: 'System Owner',
+    appointedAt: ownerUser.createdAt || '2026-11-01T08:00:00Z',
+    status: 'ACTIVE',
+    lastActiveAt: ownerUser.lastActiveAt || ownerUser.lastLoginAt,
+  });
+
+  const entries = Object.values(adminsMap || {});
+  for (const entry of entries) {
+    if (!entry || !entry.email) continue;
+    const norm = entry.email.trim().toLowerCase();
+    if (norm === ADMIN_EMAIL) continue;
+    const userRow = users.find((u) => u.email?.trim().toLowerCase() === norm);
+    list.push({
+      email: norm,
+      userId: userRow?.id || entry.userId,
+      fullName: userRow?.fullName || entry.fullName || norm,
+      matricNumber: userRow?.matricNumber || entry.matricNumber,
+      avatarUrl: userRow?.avatarUrl,
+      role: 'ADMIN',
+      permissions: Array.isArray(entry.permissions) ? entry.permissions : [],
+      appointedBy: entry.appointedBy || ADMIN_EMAIL,
+      appointedAt: entry.appointedAt,
+      status: entry.status === 'ACTIVE' ? 'ACTIVE' : 'REVOKED',
+      lastActiveAt: userRow?.lastActiveAt || userRow?.lastLoginAt,
+    });
+  }
+  return list;
+}
+
+export async function listAdminRecords(callerUser) {
+  if (!callerUser || callerUser.email?.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return { success: false, status: 403, error: 'Forbidden: Only Super Admin can view the administrator roster.' };
+  }
+  const store = await ensureInitialized();
+  const [users, adminsMap] = await Promise.all([
+    readKey(store, 'users', [INITIAL_ADMIN_USER]),
+    readKey(store, 'private_admins', {}),
+  ]);
+  const admins = await buildAdminRecordsList(store, users, adminsMap);
+  return { success: true, admins };
+}
+
+export async function addAdminRecord({ email, userId, permissions }, callerUser) {
+  if (!callerUser || callerUser.email?.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return { success: false, status: 403, error: 'Forbidden: Only Super Admin can appoint administrators.' };
+  }
+  const store = await ensureInitialized();
+  const users = await readKey(store, 'users', []);
+  const normEmail = String(email || '').trim().toLowerCase();
+  const target = users.find(
+    (u) => (userId && u.id === userId) || (normEmail && u.email?.trim().toLowerCase() === normEmail)
+  );
+  if (!target) {
+    return { success: false, status: 404, error: 'Existing student account not found.' };
+  }
+  const targetEmail = target.email.trim().toLowerCase();
+  if (targetEmail === ADMIN_EMAIL) {
+    return { success: false, status: 400, error: 'This account is already the Super Admin.' };
+  }
+  const cleanPerms = Array.isArray(permissions)
+    ? Array.from(new Set(permissions.filter((p) => ALL_ADMIN_PERMISSIONS.includes(p))))
+    : [];
+  if (cleanPerms.length === 0) {
+    return { success: false, status: 400, error: 'Assign at least one permission to the administrator.' };
+  }
+
+  const adminsMap = await readKey(store, 'private_admins', {});
+  const nowIso = new Date().toISOString();
+  adminsMap[targetEmail] = {
+    email: targetEmail,
+    userId: target.id,
+    fullName: target.fullName,
+    matricNumber: target.matricNumber,
+    permissions: cleanPerms,
+    appointedBy: ADMIN_EMAIL,
+    appointedAt: adminsMap[targetEmail]?.appointedAt || nowIso,
+    updatedAt: nowIso,
+    status: 'ACTIVE',
+  };
+  await writeKey(store, 'private_admins', adminsMap);
+  await appendAuditLog(store, callerUser.fullName, 'ADD_ADMIN', `Appointed ${target.fullName} (${targetEmail}) as Admin with permissions: ${cleanPerms.join(', ')}`);
+  await appendActivityLog(store, {
+    type: 'ADMIN_APPOINTED',
+    category: 'SECURITY',
+    severity: 'warning',
+    actorId: callerUser.id,
+    actorName: callerUser.fullName,
+    actorEmail: ADMIN_EMAIL,
+    actorRole: 'admin',
+    summary: `Super Admin appointed ${target.fullName} (${targetEmail}) as Administrator [${cleanPerms.join(', ')}].`,
+  });
+  const meta = await bumpVersion(store);
+  const admins = await buildAdminRecordsList(store, users, adminsMap);
+  return { success: true, admins, meta };
+}
+
+export async function updateAdminPermissionsRecord({ email, permissions }, callerUser) {
+  if (!callerUser || callerUser.email?.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return { success: false, status: 403, error: 'Forbidden: Only Super Admin can update administrator permissions.' };
+  }
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (!normEmail || normEmail === ADMIN_EMAIL) {
+    return { success: false, status: 400, error: 'Super Admin privileges cannot be modified or downgraded.' };
+  }
+  const store = await ensureInitialized();
+  const [users, adminsMap] = await Promise.all([
+    readKey(store, 'users', []),
+    readKey(store, 'private_admins', {}),
+  ]);
+  const existing = adminsMap[normEmail];
+  if (!existing) {
+    return { success: false, status: 404, error: 'Administrator record not found.' };
+  }
+  const cleanPerms = Array.isArray(permissions)
+    ? Array.from(new Set(permissions.filter((p) => ALL_ADMIN_PERMISSIONS.includes(p))))
+    : [];
+  if (cleanPerms.length === 0) {
+    return { success: false, status: 400, error: 'Assign at least one permission or revoke admin access.' };
+  }
+  adminsMap[normEmail] = {
+    ...existing,
+    permissions: cleanPerms,
+    updatedAt: new Date().toISOString(),
+    status: 'ACTIVE',
+  };
+  await writeKey(store, 'private_admins', adminsMap);
+  await appendAuditLog(store, callerUser.fullName, 'UPDATE_ADMIN_PERMISSIONS', `Updated permissions for ${normEmail}: ${cleanPerms.join(', ')}`);
+  const meta = await bumpVersion(store);
+  const admins = await buildAdminRecordsList(store, users, adminsMap);
+  return { success: true, admins, meta };
+}
+
+export async function revokeAdminRecord({ email }, callerUser) {
+  if (!callerUser || callerUser.email?.trim().toLowerCase() !== ADMIN_EMAIL) {
+    return { success: false, status: 403, error: 'Forbidden: Only Super Admin can revoke administrator access.' };
+  }
+  const normEmail = String(email || '').trim().toLowerCase();
+  if (!normEmail || normEmail === ADMIN_EMAIL) {
+    return { success: false, status: 400, error: 'Super Admin account cannot be revoked or removed.' };
+  }
+  const store = await ensureInitialized();
+  const [users, adminsMap] = await Promise.all([
+    readKey(store, 'users', []),
+    readKey(store, 'private_admins', {}),
+  ]);
+  const existing = adminsMap[normEmail];
+  if (!existing) {
+    return { success: false, status: 404, error: 'Administrator record not found.' };
+  }
+  // Never delete student account — only mark administrative privileges revoked
+  adminsMap[normEmail] = {
+    ...existing,
+    status: 'REVOKED',
+    permissions: [],
+    revokedBy: ADMIN_EMAIL,
+    revokedAt: new Date().toISOString(),
+  };
+  await writeKey(store, 'private_admins', adminsMap);
+  await appendAuditLog(store, callerUser.fullName, 'REVOKE_ADMIN', `Revoked admin privileges for ${normEmail}. Student account preserved.`);
+  await appendActivityLog(store, {
+    type: 'ADMIN_REVOKED',
+    category: 'SECURITY',
+    severity: 'warning',
+    actorId: callerUser.id,
+    actorName: callerUser.fullName,
+    actorEmail: ADMIN_EMAIL,
+    actorRole: 'admin',
+    summary: `Super Admin revoked admin access for ${existing.fullName || normEmail}. Student account remains intact.`,
+  });
+  const meta = await bumpVersion(store);
+  const admins = await buildAdminRecordsList(store, users, adminsMap);
+  return { success: true, admins, meta };
+}
+
+// ============================================================
+// SCHEDULED ANNOUNCEMENTS (WAT / UTC+1, IDEMPOTENT PUBLISHER)
+// ============================================================
+function parseWatDateTime(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  // Already ISO with offset or Z
+  if (/Z$|[+-]\d{2}:\d{2}$/.test(raw)) {
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  // datetime-local format YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss interpreted as WAT (UTC+1, no DST)
+  const normalized = raw.length === 16 ? `${raw}:00+01:00` : `${raw}+01:00`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatWatDisplay(dateObj) {
+  const watMs = dateObj.getTime() + 60 * 60 * 1000;
+  const w = new Date(watMs);
+  const y = w.getUTCFullYear();
+  const m = String(w.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(w.getUTCDate()).padStart(2, '0');
+  const hh = String(w.getUTCHours()).padStart(2, '0');
+  const mm = String(w.getUTCMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day} ${hh}:${mm} WAT`;
+}
+
+export async function listScheduledAnnouncements() {
+  const store = await ensureInitialized();
+  await publishDueScheduledAnnouncements(store);
+  const list = await readKey(store, 'scheduled_announcements', []);
+  return {
+    success: true,
+    records: Array.isArray(list) ? list : [],
+  };
+}
+
+export async function createScheduledAnnouncementRecord(input, adminUser) {
+  const store = await ensureInitialized();
+  const title = String(input.title || '').trim();
+  const content = String(input.content || '').trim();
+  if (!title || !content) {
+    return { success: false, status: 400, error: 'Announcement title and content are required.' };
+  }
+  const parsedDate = parseWatDateTime(input.scheduledFor || input.scheduledForUtc);
+  if (!parsedDate) {
+    return { success: false, status: 400, error: 'Please select a valid publication date and time (WAT).' };
+  }
+  const isDraft = input.status === 'DRAFT';
+  if (!isDraft && parsedDate.getTime() <= Date.now() + 15 * 1000) {
+    return { success: false, status: 400, error: 'Scheduled publication time must be in the future (WAT).' };
+  }
+  const list = await readKey(store, 'scheduled_announcements', []);
+  const nowIso = new Date().toISOString();
+  const actorName = normalizeAdminDisplayName(adminUser?.fullName || 'LEGEND', 'LEGEND');
+  const record = {
+    id: 'sched-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex'),
+    title,
+    content,
+    priority: input.priority === 'URGENT' ? 'URGENT' : 'NORMAL',
+    targetLevel: String(input.targetLevel || '100'),
+    status: isDraft ? 'DRAFT' : 'SCHEDULED',
+    scheduledForUtc: parsedDate.toISOString(),
+    scheduledForWat: formatWatDisplay(parsedDate),
+    createdBy: actorName,
+    createdByEmail: String(adminUser?.email || ADMIN_EMAIL).toLowerCase(),
+    createdAt: nowIso,
+    ...(isDraft ? {} : { scheduledBy: actorName, scheduledAt: nowIso }),
+    version: 1,
+  };
+  const next = [record, ...(Array.isArray(list) ? list : [])];
+  await writeKey(store, 'scheduled_announcements', next);
+  await appendAuditLog(store, actorName, isDraft ? 'CREATE_ANNOUNCEMENT_DRAFT' : 'SCHEDULE_ANNOUNCEMENT', `${isDraft ? 'Saved draft' : `Scheduled for ${record.scheduledForWat}`}: "${title}"`);
+  const meta = await bumpVersion(store);
+  return { success: true, record, meta };
+}
+
+export async function updateScheduledAnnouncementRecord(input, adminUser) {
+  const store = await ensureInitialized();
+  const id = String(input.id || '').trim();
+  const list = await readKey(store, 'scheduled_announcements', []);
+  const existing = (Array.isArray(list) ? list : []).find((s) => s.id === id);
+  if (!existing) {
+    return { success: false, status: 404, error: 'Scheduled announcement not found.' };
+  }
+  if (existing.status === 'PUBLISHED') {
+    return { success: false, status: 400, error: 'This announcement has already been published and cannot be rescheduled.' };
+  }
+  if (input.expectedVersion !== undefined && Number(input.expectedVersion) !== Number(existing.version || 1)) {
+    return {
+      success: false,
+      status: 409,
+      conflict: true,
+      error: `Another administrator (${existing.lastEditedBy || existing.createdBy}) already updated this scheduled announcement. Please refresh and try again.`,
+    };
+  }
+
+  const nextTitle = input.title !== undefined ? String(input.title).trim() : existing.title;
+  const nextContent = input.content !== undefined ? String(input.content).trim() : existing.content;
+  if (!nextTitle || !nextContent) {
+    return { success: false, status: 400, error: 'Announcement title and content cannot be empty.' };
+  }
+
+  let nextDate = new Date(existing.scheduledForUtc);
+  if (input.scheduledFor || input.scheduledForUtc) {
+    const parsed = parseWatDateTime(input.scheduledFor || input.scheduledForUtc);
+    if (!parsed) return { success: false, status: 400, error: 'Invalid date/time format (use WAT).' };
+    nextDate = parsed;
+  }
+  const nextStatus = input.status && ['DRAFT', 'SCHEDULED'].includes(input.status) ? input.status : existing.status === 'CANCELLED' ? 'SCHEDULED' : existing.status;
+  if (nextStatus === 'SCHEDULED' && nextDate.getTime() <= Date.now() + 15 * 1000) {
+    return { success: false, status: 400, error: 'Scheduled publication time must be in the future (WAT).' };
+  }
+
+  const actorName = normalizeAdminDisplayName(adminUser?.fullName || 'LEGEND', 'LEGEND');
+  const nowIso = new Date().toISOString();
+  const updated = {
+    ...existing,
+    title: nextTitle,
+    content: nextContent,
+    priority: input.priority ? (input.priority === 'URGENT' ? 'URGENT' : 'NORMAL') : existing.priority,
+    targetLevel: input.targetLevel ? String(input.targetLevel) : existing.targetLevel,
+    status: nextStatus,
+    scheduledForUtc: nextDate.toISOString(),
+    scheduledForWat: formatWatDisplay(nextDate),
+    lastEditedBy: actorName,
+    lastEditedAt: nowIso,
+    ...(nextStatus === 'SCHEDULED' ? { scheduledBy: actorName, scheduledAt: nowIso } : {}),
+    version: Number(existing.version || 1) + 1,
+  };
+  await writeKey(store, 'scheduled_announcements', list.map((s) => (s.id === id ? updated : s)));
+  await appendAuditLog(store, actorName, 'UPDATE_SCHEDULED_ANNOUNCEMENT', `Updated scheduled announcement "${nextTitle}" (${updated.scheduledForWat})`);
+  const meta = await bumpVersion(store);
+  return { success: true, record: updated, meta };
+}
+
+export async function cancelScheduledAnnouncementRecord({ id, expectedVersion }, adminUser) {
+  const store = await ensureInitialized();
+  const list = await readKey(store, 'scheduled_announcements', []);
+  const existing = (Array.isArray(list) ? list : []).find((s) => s.id === id);
+  if (!existing) return { success: false, status: 404, error: 'Scheduled announcement not found.' };
+  if (existing.status === 'PUBLISHED') {
+    return { success: false, status: 400, error: 'Announcement has already been published.' };
+  }
+  if (expectedVersion !== undefined && Number(expectedVersion) !== Number(existing.version || 1)) {
+    return { success: false, status: 409, conflict: true, error: 'Another administrator updated this announcement. Please refresh.' };
+  }
+  const actorName = normalizeAdminDisplayName(adminUser?.fullName || 'LEGEND', 'LEGEND');
+  const nowIso = new Date().toISOString();
+  const updated = {
+    ...existing,
+    status: 'CANCELLED',
+    cancelledBy: actorName,
+    cancelledAt: nowIso,
+    lastEditedBy: actorName,
+    lastEditedAt: nowIso,
+    version: Number(existing.version || 1) + 1,
+  };
+  await writeKey(store, 'scheduled_announcements', list.map((s) => (s.id === id ? updated : s)));
+  await appendAuditLog(store, actorName, 'CANCEL_SCHEDULED_ANNOUNCEMENT', `Cancelled scheduled announcement "${existing.title}"`);
+  const meta = await bumpVersion(store);
+  return { success: true, record: updated, meta };
+}
+
+export async function deleteScheduledAnnouncementRecord(id, adminUser) {
+  const store = await ensureInitialized();
+  const list = await readKey(store, 'scheduled_announcements', []);
+  const existing = (Array.isArray(list) ? list : []).find((s) => s.id === id);
+  if (!existing) return { success: false, status: 404, error: 'Scheduled announcement not found.' };
+  if (existing.status === 'PUBLISHED') {
+    return { success: false, status: 400, error: 'Cannot delete an already-published schedule record from here.' };
+  }
+  await writeKey(store, 'scheduled_announcements', list.filter((s) => s.id !== id));
+  const actorName = normalizeAdminDisplayName(adminUser?.fullName || 'LEGEND', 'LEGEND');
+  await appendAuditLog(store, actorName, 'DELETE_SCHEDULED_ANNOUNCEMENT', `Deleted scheduled announcement "${existing.title}"`);
+  const meta = await bumpVersion(store);
+  return { success: true, deleted: existing, meta };
+}
+
+let isPublishingScheduled = false;
+export async function publishDueScheduledAnnouncements(storeOverride = null) {
+  if (isPublishingScheduled) return { publishedCount: 0 };
+  isPublishingScheduled = true;
+  try {
+    const store = storeOverride || (await ensureInitialized());
+    const list = await readKey(store, 'scheduled_announcements', []);
+    if (!Array.isArray(list) || list.length === 0) return { publishedCount: 0 };
+
+    const nowMs = Date.now();
+    const due = list.filter((s) => s && s.status === 'SCHEDULED' && Date.parse(s.scheduledForUtc) <= nowMs);
+    if (due.length === 0) return { publishedCount: 0 };
+
+    const announcements = await readKey(store, 'announcements', []);
+    const existingIds = new Set((Array.isArray(announcements) ? announcements : []).map((a) => a.id));
+    const nextAnnouncements = Array.isArray(announcements) ? [...announcements] : [];
+    let publishedCount = 0;
+
+    const nextList = list.map((item) => {
+      if (!item || item.status !== 'SCHEDULED' || Date.parse(item.scheduledForUtc) > nowMs) return item;
+      const pubId = `ann-sched-${item.id}`;
+      try {
+        if (!existingIds.has(pubId)) {
+          const newAnn = {
+            id: pubId,
+            title: item.title,
+            content: item.content,
+            priority: item.priority === 'URGENT' ? 'URGENT' : 'NORMAL',
+            targetLevel: item.targetLevel || '100',
+            authorName: normalizeAdminDisplayName(item.createdBy || 'LEGEND', 'LEGEND'),
+            createdAt: new Date().toISOString(),
+            publishedAt: new Date().toISOString(),
+            scheduledAnnouncementId: item.id,
+          };
+          nextAnnouncements.unshift(newAnn);
+          existingIds.add(pubId);
+          publishedCount++;
+        }
+        return {
+          ...item,
+          status: 'PUBLISHED',
+          publishedAt: new Date().toISOString(),
+          publishedAnnouncementId: pubId,
+          version: Number(item.version || 1) + 1,
+        };
+      } catch (err) {
+        return {
+          ...item,
+          status: 'FAILED',
+          lastError: err?.message || 'Publication error',
+          version: Number(item.version || 1) + 1,
+        };
+      }
+    });
+
+    await writeKey(store, 'announcements', nextAnnouncements);
+    await writeKey(store, 'scheduled_announcements', nextList);
+    if (publishedCount > 0) {
+      await appendAuditLog(store, 'Scheduler', 'AUTO_PUBLISH_ANNOUNCEMENT', `Automatically published ${publishedCount} scheduled announcement(s).`);
+      await bumpVersion(store);
+    }
+    return { publishedCount };
+  } finally {
+    isPublishingScheduled = false;
+  }
+}
+
+export async function updateAnnouncementRecord({ id, title, content, priority }, adminUser) {
+  const store = await ensureInitialized();
+  const announcements = await readKey(store, 'announcements', []);
+  const existing = announcements.find((a) => a.id === id);
+  if (!existing) return { success: false, status: 404, error: 'Announcement not found.' };
+  const nextTitle = title !== undefined ? String(title).trim() : existing.title;
+  const nextContent = content !== undefined ? String(content).trim() : existing.content;
+  if (!nextTitle || !nextContent) return { success: false, status: 400, error: 'Title and content are required.' };
+  const updated = {
+    ...existing,
+    title: nextTitle,
+    content: nextContent,
+    priority: priority ? (priority === 'URGENT' ? 'URGENT' : 'NORMAL') : existing.priority,
+    updatedAt: new Date().toISOString(),
+  };
+  await writeKey(store, 'announcements', announcements.map((a) => (a.id === id ? updated : a)));
+  await appendAuditLog(store, adminUser?.fullName, 'UPDATE_ANNOUNCEMENT', `Edited announcement "${nextTitle}"`);
+  const meta = await bumpVersion(store);
+  return { success: true, record: updated, meta };
 }
 

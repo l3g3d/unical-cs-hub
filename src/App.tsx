@@ -54,7 +54,7 @@ const AboutCreatorPage = lazy(() =>
 );
 
 const AppContent: React.FC = () => {
-  const { user, isAdmin, isLoading, sessionNotice, logout } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isLoading, sessionNotice, logout } = useAuth();
   const { unreadAnnouncements, hasSyncedAuthenticated, markAnnouncementRead, markAllAnnouncementsRead } = useData();
   const [entryGateClearedUserId, setEntryGateClearedUserId] = useState<string | null>(null);
   const [syncReadyFallback, setSyncReadyFallback] = useState(false);
@@ -500,8 +500,8 @@ const AppContent: React.FC = () => {
         onOpenAi={() => setIsAiModalOpen(true)}
       />
 
-      {/* CS HUB AI Assistant Dialog (Admin Only) */}
-      {isAdmin && isAiModalOpen && (
+      {/* CS HUB AI Assistant Dialog (Super Admin Only) */}
+      {isSuperAdmin && isAiModalOpen && (
         <Suspense fallback={null}>
           <AiAssistantModal
             isOpen={isAiModalOpen}
